@@ -316,7 +316,7 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-### Linux template
+### Linux
 *~
 
 # temporary files which can be created if a process still has a handle open of a deleted file
@@ -331,7 +331,7 @@ __marimo__/
 # .nfs files are created when an open file is removed but is still being accessed
 .nfs*
 
-### Windows template
+### Windows
 # Windows thumbnail cache files
 Thumbs.db
 ehthumbs.db
@@ -355,9 +355,10 @@ $RECYCLE.BIN/
 # Windows shortcuts
 *.lnk
 
-### macOS template
+### macOS
 # General
 *.DS_Store
+__MACOSX/
 .AppleDouble
 .LSOverride
 
