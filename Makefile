@@ -6,15 +6,15 @@ endif
 
 # TODO: test all commands
 
-# For trust caddy cert
+# For trust caddy cert macos
 CADDY_CONT ?= mow-backend-caddy-1
-CA_PATH     = /data/caddy/pki/authorities/local/root.crt
-CA_LOCAL    = caddy-local-root.crt
+CA_PATH = /data/caddy/pki/authorities/local/root.crt
+CA_LOCAL = caddy-local-root.crt
 
 DOCKER_COMPOSE_DEV := docker compose -f docker-compose.base.yml -f docker-compose.dev.yml
 DOCKER_COMPOSE_PROD := docker compose -f docker-compose.base.yml -f docker-compose.prod.yml
 
-.PHONY: help dj_secret caddy_hash_password env prod-env build prod-build up up-detach restart rebuild ps logs down stop kill clean dj-test-health-internal dj-test-health-external dj-test-health-denied dj-shell dj-load-test-data dj-test dj-coverage dj-coverage-html dj-coverage-annotate dj-ci-test dj-lint dj-format dj-makemigrations dj-migrate dj-createsuperuser dj-collectstatic dj-flush dj-openapi mkdocs-build mac-trust-caddy
+.PHONY: help dj_secret caddy-hash-password env prod-env build prod-build up up-detach restart rebuild ps logs down stop kill clean caddy-mac-trust dj-test-health-internal dj-test-health-external dj-test-health-denied dj-shell dj-load-test-data dj-test dj-coverage dj-coverage-html dj-coverage-annotate dj-ci-test dj-lint dj-format dj-makemigrations dj-migrate dj-createsuperuser dj-collectstatic dj-flush dj-openapi mk-build
 
 help: ## Show this help message
 	@echo 'Usage: make [command]'
@@ -26,7 +26,7 @@ help: ## Show this help message
 dj-secret: ## Generate a new 50 char django secret key using the container's python
 	$(DOCKER_COMPOSE_DEV) exec django python generate_django_secret_key.py
 
-caddy_hash_password: ## Generate a bcrypt hash for a password using Caddy
+caddy-hash-password: ## Generate a bcrypt hash for a password using Caddy
 	@$(DOCKER_COMPOSE_DEV) exec -it caddy caddy hash-password
 
 env: ## Copy env.dev.example → .env and edit. Warning: will overwrite any existing .env file!
@@ -79,6 +79,11 @@ kill: ## Kill containers immediately (dev only)
 
 clean: ## Clean up volumes (dev only) Warning: deletes stored container data permanently!
 	$(DOCKER_COMPOSE_DEV) down -v
+
+caddy-mac-trust: ## Copy caddy root cert into macos keychain (mac only)
+	@docker cp $(CADDY_CONT):$(CA_PATH) $(CA_LOCAL)
+	@sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain $(CA_LOCAL)
+	@echo "✅ Trusted Caddy local CA on macOS"
 
 dj-print-env: ## Prints the environment variables for a running django container (dev only)
 	$(DOCKER_COMPOSE_DEV) exec django env
@@ -150,15 +155,11 @@ dj-collectstatic: ## Collect django static files (dev only)
 dj-flush: ## Flushes the django database (removes all records) (dev only) Warning: all data will be deleted from the database!
 	$(DOCKER_COMPOSE_DEV) exec django python manage.py flush --noinput
 
+# TODO: pass in prod settings?
 dj-openapi: ## Generate OpenAPI specs (admin & volunteer) into ./api/
 	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --entrypoint "" \
 		-e DJANGO_SETTINGS_MODULE=mow.settings.dev \
 		django python manage.py generate_openapi
 
-mkdocs-build: ## Trigger a manual mkdocs build
+mk-build: ## Trigger a manual mkdocs build
 	curl -sS -X POST -H "Authorization: Bearer ${DOCS_BUILD_TOKEN}" http://localhost:8001/build
-
-mac-trust-caddy: ## Copy caddy root cert into macos keychain (mac only)
-	@docker cp $(CADDY_CONT):$(CA_PATH) $(CA_LOCAL)
-	@sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain $(CA_LOCAL)
-	@echo "✅ Trusted Caddy local CA on macOS"
