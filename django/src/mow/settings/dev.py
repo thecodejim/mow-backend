@@ -56,6 +56,8 @@ CORS_ALLOWED_ORIGINS = [
     "https://localhost:8084",
     "https://admin.localhost",
     "https://portal.localhost",
+    "https://developer.localhost",
+    "https://api.developer.localhost",
 ]
 CORS_ALLOW_ALL_ORIGINS = get_bool('CORS_ALLOW_ALL_ORIGINS', False)
 
