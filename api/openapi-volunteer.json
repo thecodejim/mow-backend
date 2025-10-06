@@ -332,5 +332,11 @@
         "bearerFormat": "JWT"
       }
     }
-  }
+  },
+  "servers": [
+    {
+      "url": "https://volunteer.localhost/api/v1",
+      "description": "volunteer host"
+    }
+  ]
 }

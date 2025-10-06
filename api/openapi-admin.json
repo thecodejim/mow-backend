@@ -275,7 +275,7 @@
     "/users/": {
       "get": {
         "operationId": "users_retrieve",
-        "description": "Admin: List users (read-only), Styleguide-aligned:\n- Nested FilterSerializer validates query params.\n- Selector (user_list) performs all filtering & ordering.\n- Explicit pagination helper.\n- Nested OutputSerializer defines response shape.",
+        "description": "Admin: List users (read-only)\n- Nested FilterSerializer validates query params.\n- Selector (user_list) performs all filtering & ordering.\n- Explicit pagination helper.\n- Nested OutputSerializer defines response shape.",
         "tags": [
           "users"
         ],
@@ -388,5 +388,11 @@
         "bearerFormat": "JWT"
       }
     }
-  }
+  },
+  "servers": [
+    {
+      "url": "https://admin.localhost/api/v1",
+      "description": "admin host"
+    }
+  ]
 }
