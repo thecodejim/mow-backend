@@ -1,0 +1,8 @@
+-r base.txt
+
+coverage[toml]
+django-extensions
+graphviz
+pip-tools
+psycopg[binary,pool]
+ruff

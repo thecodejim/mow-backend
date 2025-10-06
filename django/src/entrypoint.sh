@@ -1,0 +1,24 @@
+#!/usr/bin/env sh
+set -eu
+
+MODE="${1:-prod}"  # default to prod if not provided
+
+case "$MODE" in
+  dev)
+    export GUNICORN_CONFIG="${GUNICORN_CONFIG:-gunicorn.dev.py}"    # dev config
+    export DJANGO_MIGRATE_FLAGS="${DJANGO_MIGRATE_FLAGS:-}"         # e.g., ""
+    python manage.py migrate "${DJANGO_MIGRATE_FLAGS}"              # always migrate in dev for convenience
+    python manage.py collectstatic --noinput                        # always collect static in dev for convenience
+    ;;
+
+  prod)
+    export GUNICORN_CONFIG="${GUNICORN_CONFIG:-gunicorn.prod.py}"   # prod config
+    ;;
+
+  *)
+    echo "Unknown mode: $MODE (expected 'dev' or 'prod')" >&2
+    exit 64
+    ;;
+esac
+
+exec opentelemetry-instrument gunicorn -c "$GUNICORN_CONFIG" mow.wsgi:application

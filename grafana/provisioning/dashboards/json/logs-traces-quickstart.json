@@ -1,0 +1,64 @@
+{
+  "id": null,
+  "uid": "logs-traces-quick",
+  "title": "Logs & Traces - Quick Start",
+  "schemaVersion": 39,
+  "version": 1,
+  "tags": ["loki", "tempo", "starter"],
+  "time": {"from": "now-6h", "to": "now"},
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "Log Lines / s (docker-json)",
+      "id": 1,
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+      "datasource": {"type": "loki", "uid": "Loki"},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service_name) (rate({service_namespace=\"docker\"}[5m]))",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "type": "logs",
+      "title": "Recent Logs (docker-json)",
+      "id": 2,
+      "gridPos": {"h": 12, "w": 12, "x": 12, "y": 0},
+      "datasource": {"type": "loki", "uid": "Loki"},
+      "options": {"showTime": true, "wrapLogMessage": true},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{service_namespace=\"docker\"}"
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "title": "Top Log Levels (parsed)",
+      "id": 3,
+      "gridPos": {"h": 8, "w": 8, "x": 0, "y": 8},
+      "datasource": {"type": "loki", "uid": "Loki"},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "topk(5, sum by (detected_level) (count_over_time({service_namespace=\"docker\", detected_level=~\".+\"}[5m])))",
+          "queryType": "instant"
+        }
+      ]
+    },
+    {
+      "type": "traces",
+      "title": "Tempo: Trace Search (TraceQL)",
+      "id": 4,
+      "gridPos": {"h": 20, "w": 16, "x": 8, "y": 12},
+      "datasource": {"type": "tempo", "uid": "Tempo"},
+      "options": {
+        "query": "service_name = \"django\"",
+        "spanBar": true
+      }
+    }
+  ]
+}

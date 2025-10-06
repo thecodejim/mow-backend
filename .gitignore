@@ -382,3 +382,6 @@ Icon
 Network Trash Folder
 Temporary Items
 .apdisk
+
+# Caddy
+caddy-local-root.crt

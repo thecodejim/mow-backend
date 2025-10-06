@@ -1,0 +1,93 @@
+{
+  "id": null,
+  "uid": "pg-essentials",
+  "title": "PostgreSQL - Essentials",
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "tags": ["postgres", "starter"],
+  "time": {"from": "now-6h", "to": "now"},
+  "templating": {
+    "list": [
+      {
+        "name": "db",
+        "type": "query",
+        "datasource": "Prometheus",
+        "refresh": 2,
+        "query": "label_values(pg_stat_database_xact_commit, datname)",
+        "current": {"selected": false, "text": "All", "value": ".*"},
+        "regex": "",
+        "includeAll": true,
+        "multi": true
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "stat",
+      "title": "Postgres Up",
+      "id": 1,
+      "gridPos": {"h": 4, "w": 4, "x": 0, "y": 0},
+      "targets": [{"expr": "max(pg_up)", "datasource": "Prometheus"}]
+    },
+    {
+      "type": "timeseries",
+      "title": "Connections (numbackends)",
+      "id": 2,
+      "gridPos": {"h": 8, "w": 8, "x": 4, "y": 0},
+      "targets": [
+        {
+          "expr": "sum by (datname) (pg_stat_database_numbackends{datname=~\"$db\"})",
+          "datasource": "Prometheus",
+          "legendFormat": "{{datname}}"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Transactions / sec (commit + rollback)",
+      "id": 3,
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+      "targets": [
+        {
+          "expr": "sum(rate(pg_stat_database_xact_commit{datname=~\"$db\"}[5m])) + sum(rate(pg_stat_database_xact_rollback{datname=~\"$db\"}[5m]))",
+          "datasource": "Prometheus",
+          "legendFormat": "xact/s"
+        }
+      ]
+    },
+    {
+      "type": "gauge",
+      "title": "Cache Hit Ratio (5m)",
+      "id": 4,
+      "gridPos": {"h": 6, "w": 6, "x": 0, "y": 4},
+      "fieldConfig": {"defaults": {"min": 0, "max": 1, "unit": "percentunit"}},
+      "targets": [
+        {
+          "expr": "sum(rate(pg_stat_database_blks_hit{datname=~\"$db\"}[5m])) / (sum(rate(pg_stat_database_blks_hit{datname=~\"$db\"}[5m])) + sum(rate(pg_stat_database_blks_read{datname=~\"$db\"}[5m])))",
+          "datasource": "Prometheus"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Tuples/sec (ins/upd/del)",
+      "id": 5,
+      "gridPos": {"h": 8, "w": 12, "x": 6, "y": 8},
+      "targets": [
+        {"expr": "sum(rate(pg_stat_database_tup_inserted{datname=~\"$db\"}[5m]))", "legendFormat": "insert/s", "datasource": "Prometheus"},
+        {"expr": "sum(rate(pg_stat_database_tup_updated{datname=~\"$db\"}[5m]))", "legendFormat": "update/s", "datasource": "Prometheus"},
+        {"expr": "sum(rate(pg_stat_database_tup_deleted{datname=~\"$db\"}[5m]))", "legendFormat": "delete/s", "datasource": "Prometheus"}
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Deadlocks (5m)",
+      "id": 6,
+      "gridPos": {"h": 4, "w": 6, "x": 18, "y": 8},
+      "targets": [
+        {"expr": "sum(increase(pg_stat_database_deadlocks{datname=~\"$db\"}[5m]))", "datasource": "Prometheus"}
+      ]
+    }
+  ]
+}

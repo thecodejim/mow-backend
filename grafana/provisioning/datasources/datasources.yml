@@ -1,0 +1,53 @@
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: true
+
+  - name: Loki
+    type: loki
+    uid: loki
+    access: proxy
+    url: http://loki:3100
+    editable: true
+    jsonData:
+      # Make trace IDs in logs clickable -> open the trace in Tempo
+      derivedFields:
+        # Works for JSON logs like: "otelTraceID": "4ba0...c9"
+        # and also for logfmt like: traceID=4ba0...c9
+        - name: TraceID
+          matcherRegex: '(?:"otelTraceID"|traceID)[":=]\s*"?([A-Fa-f0-9]{32})"?'
+          datasourceUid: tempo  # <-- must match the Tempo UID below
+          url: '$${__value.raw}'
+          urlDisplayLabel: 'View trace'
+
+  - name: Tempo
+    type: tempo
+    uid: tempo
+    access: proxy
+    url: http://tempo:3200
+    editable: true
+    jsonData:
+      # Enable "View logs" button inside traces (back-link to Loki)
+      tracesToLogsV2:
+        datasourceUid: 'loki'  # <-- must match the Loki UID above
+        spanStartTimeShift: '-1h'
+        spanEndTimeShift: '1h'
+
+  - name: PostgreSQL
+    type: postgres
+    access: proxy
+    url: ${POSTGRES_HOST}:${POSTGRES_PORT}
+    database: ${POSTGRES_DB}
+    user: ${POSTGRES_USER}
+    secureJsonData:
+      password: ${POSTGRES_PASSWORD}
+    jsonData:
+      postgresVersion: 1700
+      timescaledb: false
+      sslmode: disable
+    editable: true

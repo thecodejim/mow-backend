@@ -1,0 +1,22 @@
+# Development requirements
+# Includes all base requirements plus development tools
+
+# Include base requirements
+-r base.txt
+
+pip-tools
+
+# Psycopg 3 Postgres driver - use binary in dev for debug purposes
+psycopg[binary,pool]
+
+# Django Development Tools
+django-extensions
+
+# Code Quality & Linting
+ruff
+
+# Testing
+coverage[toml]
+
+# Visualization Tools
+graphviz  # For model graphs

@@ -1,0 +1,175 @@
+# TODO: Caddyfile input is not formatted; run 'caddy fmt --overwrite' to fix inconsistencies
+
+# Development Caddyfile
+# Serves multiple local sites with automatic HTTPS
+{
+	admin :2019
+	debug
+	metrics {
+		per_host
+	}
+}
+
+# Main site
+localhost {
+	tls internal
+
+    @health path /health
+    respond @health 200
+
+	root * /srv/main
+	file_server
+	encode zstd gzip
+
+	handle_errors {
+		respond "{http.error.status_code} {http.error.status_text}"
+	}
+}
+
+# Ingest endpoint for mobile apps and other clients
+ingest.localhost {
+    tls internal
+    encode zstd gzip
+
+    # TODO: ensure these headers are never logged! (they are not now)
+
+    # Match requests that are NOT properly authenticated
+    @deny not header Authorization "Bearer {env.OTEL_WRITE_TOKEN}"
+    
+    # Immediately reject them with a 401 Unauthorized
+    respond @deny 401
+
+    # For all other (valid) requests, strip the prefix and proxy to the collector
+    uri strip_prefix /otlp
+    reverse_proxy otelcol:4318
+}
+
+# Admin portal (Django app)
+admin.localhost {
+	tls internal
+	encode zstd gzip
+
+	# Static files first (collected-static mount)
+	handle /static/* {
+		root * /srv
+		file_server
+	}
+
+	handle {
+		reverse_proxy django:8000
+	}
+
+	handle_errors {
+		respond "{http.error.status_code} {http.error.status_text}"
+	}
+}
+
+# Consumer portal (Django app)
+portal.localhost {
+    tls internal
+    encode zstd gzip
+
+    # Static files first (collected-static mount)
+    handle /static/* {
+        root * /srv
+        file_server
+    }
+
+    handle {
+        reverse_proxy django:8000
+    }
+
+    handle_errors {
+        respond "{http.error.status_code} {http.error.status_text}"
+    }
+}
+
+# Developer documentation
+developer.localhost {
+	tls internal
+
+	# GitHub webhook for docs
+	@ghwebhook path /hooks/github
+	handle @ghwebhook {
+		reverse_proxy docs-builder:8001
+	}
+
+	root * /srv/developer
+	file_server
+	encode zstd gzip
+
+	handle_errors {
+		respond "{http.error.status_code} {http.error.status_text}"
+	}
+}
+
+# API documentation
+api.developer.localhost {
+	tls internal
+	root * /srv/api
+	file_server
+	encode zstd gzip
+
+	handle_errors {
+		respond "{http.error.status_code} {http.error.status_text}"
+	}
+}
+
+# Grafana
+grafana.localhost {
+	encode zstd gzip
+
+	reverse_proxy grafana:3000
+}
+
+# Prometheus
+prometheus.localhost {
+	encode zstd gzip
+
+	reverse_proxy prometheus:9090
+}
+
+
+# Alternative port-based access (for localhost:8080, etc.)
+:8080 {
+    @health path /health
+    respond @health 200
+
+	root * /srv/main
+	file_server
+	encode zstd gzip
+}
+
+:8081 {
+	handle /static/* {
+		root * /srv
+		file_server
+	}
+
+	handle {
+		reverse_proxy django:8000
+	}
+}
+
+:8082 {
+    handle /static/* {
+        root * /srv
+        file_server
+    }
+
+    handle {
+        reverse_proxy django:8000
+    }
+}
+
+:8083 {
+	root * /srv/developer
+	file_server
+	encode zstd gzip
+}
+
+:8084 {
+	root * /srv/api
+	file_server
+	encode zstd gzip
+}

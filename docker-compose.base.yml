@@ -1,0 +1,347 @@
+# Base Docker Compose configuration
+# This file contains the common configuration for both dev and prod environments
+
+x-default-logging: &logging
+ driver: "json-file"
+ options:
+   max-size: "5m"
+   max-file: "2"
+   tag: "{{.Name}}|{{.ImageName}}|{{.ID}}"
+
+services:
+  # Database
+  postgres:
+    image: postgres:17.6-bookworm
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_HOST: ${POSTGRES_HOST:-postgres}
+      POSTGRES_PORT: ${POSTGRES_PORT:-5432}
+      POSTGRES_INITDB_ARGS: "--locale=${POSTGRES_LOCALE:-en_US.UTF-8} --auth-host=scram-sha-256 --auth-local=scram-sha-256"
+      GF_DATABASE_PASSWORD: ${GF_DATABASE_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres/01-init-grafana.sh:/docker-entrypoint-initdb.d/01-init-grafana.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -q -h 127.0.0.1 -p $$POSTGRES_PORT -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - backend
+    logging: *logging
+
+  # Cache
+  # TODO: consider a lighter image without RedisBloom, RediSearch, RedisTimeSeries, ReJSON
+  redis:
+    image: redis:8.2.1-alpine3.22
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - backend
+    logging: *logging
+
+  # Web Server & Reverse Proxy
+  caddy:
+    image: caddy:2.10.2-alpine
+    environment:
+      OTEL_WRITE_TOKEN: ${OTEL_WRITE_TOKEN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+      - static_data:/srv/static:ro
+      - ./static-sites/main:/srv/main:ro
+      - ./static-sites/portal:/srv/portal:ro
+      - docs_developer:/srv/developer:ro
+      - docs_api:/srv/api:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1/health -H \"Host: ${DOMAIN_NAME:-localhost}\" >/dev/null"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+    networks:
+      - frontend
+      - backend
+    depends_on:
+      django:
+        condition: service_healthy
+    logging: *logging
+
+  # Django Application
+  django:
+    build:
+      context: ./django
+      dockerfile: Dockerfile
+      target: ${BUILD_TARGET:-development}
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otelcol:4317
+      OTEL_EXPORTER_OTLP_PROTOCOL: grpc
+      OTEL_EXPORTER_OTLP_INSECURE: "true"
+      OTEL_EXPORTER_OTLP_HEADERS: "authorization=Bearer ${OTEL_WRITE_TOKEN}"
+      OTEL_PYTHON_LOG_CORRELATION: "true"
+      GUNICORN_WORKERS: ${GUNICORN_WORKERS}
+      GUNICORN_THREADS: ${GUNICORN_THREADS}
+      DJANGO_SETTINGS_MODULE: ${DJANGO_SETTINGS_MODULE:-mow.settings.prod}
+      SECRET_KEY: ${SECRET_KEY}
+      DEBUG: ${DEBUG:-False}
+      SQL_DEBUG: ${SQL_DEBUG:-False}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS}
+      JWT_SIGNING_KEY: ${JWT_SIGNING_KEY}
+      CORS_ALLOW_ALL_ORIGINS: ${CORS_ALLOW_ALL_ORIGINS:-False}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_HOST: ${POSTGRES_HOST:-postgres}
+      POSTGRES_PORT: ${POSTGRES_PORT:-5432}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      DATABASE_URL: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${POSTGRES_HOST:-postgres}:${POSTGRES_PORT:-5432}/${POSTGRES_DB}"
+      REDIS_URL: redis://redis:6379/0
+      HEALTH_CHECK_TOKEN: ${HEALTH_CHECK_TOKEN}
+      HEALTH_CHECK_ALLOWED_NETWORKS: ${HEALTH_CHECK_ALLOWED_NETWORKS}
+      HEALTH_CHECK_ALLOWED_IPS: ${HEALTH_CHECK_ALLOWED_IPS}
+      AWS_VPC_CIDR: ${AWS_VPC_CIDR}
+      AWS_ALB_SECURITY_GROUP_CIDR: ${AWS_ALB_SECURITY_GROUP_CIDR}
+      AWS_NAT_GATEWAY_IPS: ${AWS_NAT_GATEWAY_IPS}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - static_data:/srv/collected-static
+      - ./api:/api
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    networks:
+      - backend
+    logging: *logging
+
+  # Scheduled Jobs
+  supercronic:
+    build:
+      context: ./supercronic
+      dockerfile: Dockerfile
+    environment:
+      DATABASE_URL: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${POSTGRES_HOST:-postgres}:${POSTGRES_PORT:-5432}/${POSTGRES_DB}"
+      REDIS_URL: redis://redis:6379/0
+      DJANGO_HOST: http://django:8000
+      TZ: ${TZ:-UTC}
+    depends_on:
+      django:
+        condition: service_healthy
+    networks:
+      - backend
+    logging: *logging
+
+  # ===================
+  # Observability Stack
+  # ===================
+
+  # Open Telemetry Collector
+  otelcol:
+    image: otel/opentelemetry-collector-contrib:0.136.0
+    command: ["--config=/etc/otelcol/otel-collector-config.yml"]
+    environment:
+      OTEL_WRITE_TOKEN: ${OTEL_WRITE_TOKEN}
+    user: "0:0"
+    volumes:
+      - ./otelcol/otel-collector-config.yml:/etc/otelcol/otel-collector-config.yml:ro
+      # Host Docker logs (read-only) for filelog receiver:
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+    ports:
+      - "8889:8889"     # DEV ONLY - so you can see it; remove in prod override
+      - "4318:4318"     # DEV ONLY - OTLP/HTTP test
+      - "4317:4317"     # DEV ONLY - OTLP/gRPC test
+    networks:
+      - backend
+      - monitoring
+    depends_on:
+      loki:
+        condition: service_started
+      tempo:
+        condition: service_started
+    logging: *logging
+
+  # Metrics Collection
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/usr/share/prometheus/console_libraries'
+      - '--web.console.templates=/usr/share/prometheus/consoles'
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "9090:9090"
+    networks:
+      - monitoring
+      - backend
+    depends_on:
+      otelcol:
+        condition: service_started
+    logging: *logging
+
+  # Logs Aggregation
+  loki:
+    image: grafana/loki:3.5.5
+    ports:
+      - "3100:3100"
+    volumes:
+      - ./loki/loki-config.yml:/etc/loki/loki-config.yml:ro
+      - loki_data:/loki
+    command: -config.file=/etc/loki/loki-config.yml
+    networks:
+      - monitoring
+    logging: *logging
+
+  # Distributed Tracing
+  tempo:
+    image: grafana/tempo:2.8.2
+    command: [ "-config.file=/etc/tempo/tempo-config.yml" ]
+    volumes:
+      - ./tempo/tempo-config.yml:/etc/tempo/tempo-config.yml:ro
+      - tempo_data:/var/tempo
+    ports:
+      - "3200:3200"
+    networks:
+      - monitoring
+    logging: *logging
+
+  # Visualization & Dashboards
+  grafana:
+    image: grafana/grafana:12.1.0
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD}
+      GF_DATABASE_TYPE: postgres
+      GF_DATABASE_HOST: ${POSTGRES_HOST:-postgres}:${POSTGRES_PORT:-5432}
+      GF_DATABASE_NAME: grafana
+      GF_DATABASE_USER: grafana
+      GF_DATABASE_PASSWORD: ${GF_DATABASE_PASSWORD}
+      GF_DATABASE_SSL_MODE: disable
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_HOST: ${POSTGRES_HOST:-postgres}
+      POSTGRES_PORT: ${POSTGRES_PORT:-5432}
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    ports:
+      - "3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      prometheus:
+        condition: service_started
+      loki:
+        condition: service_started
+      tempo:
+        condition: service_started
+    networks:
+      - monitoring
+      - backend
+      - frontend
+    logging: *logging
+
+  # Additional monitoring exporters
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.17.1
+    command:
+      - '--config.file=/etc/postgres_exporter.yml'
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_HOST: ${POSTGRES_HOST:-postgres}
+      POSTGRES_PORT: ${POSTGRES_PORT:-5432}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      DATA_SOURCE_NAME: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${POSTGRES_HOST:-postgres}:${POSTGRES_PORT:-5432}/${POSTGRES_DB}?sslmode=disable"
+    volumes:
+      - ./postgres-exporter/postgres-exporter.yml:/etc/postgres_exporter.yml:ro
+    ports:
+      - "9187:9187"
+    networks:
+      - backend
+      - monitoring
+    depends_on:
+      postgres:
+        condition: service_healthy
+    logging: *logging
+
+  redis-exporter:
+    image: oliver006/redis_exporter:v1.77.0
+    environment:
+      REDIS_ADDR: "redis://redis:6379"
+    ports:
+      - "9121:9121"
+    networks:
+      - backend
+      - monitoring
+    depends_on:
+      redis:
+        condition: service_healthy
+    logging: *logging
+
+  mkdocs:
+    build:
+      context: ./mkdocs
+      dockerfile: Dockerfile
+    user: "0:0"
+    environment:
+      GH_REPOS: ${GH_REPOS}
+      GH_PAT: ${GH_PAT}
+      GH_WEBHOOK_SECRET: ${GH_WEBHOOK_SECRET}
+      DOCS_BUILD_TOKEN: ${DOCS_BUILD_TOKEN}
+      OPENAPI_REPO: ${OPENAPI_REPO}
+      OPENAPI_PATH: ${OPENAPI_PATH}
+      DOCS_SITE_NAME: ${DOCS_SITE_NAME:-Developer Docs}
+      DOCS_SITE_URL: ${DOCS_SITE_URL:-https://developer.localhost}
+      DOCS_API_URL: ${DOCS_API_URL:-https://api.developer.localhost}
+      DOCS_INITIAL_BUILD: ${DOCS_INITIAL_BUILD:-false}
+    volumes:
+      - docs_developer:/out/developer
+      - docs_api:/out/api
+    ports:
+      - "8001:8001"
+    networks:
+      - backend
+    depends_on:
+      caddy:
+        condition: service_started
+    logging: *logging
+
+volumes:
+  postgres_data:
+  redis_data:
+  caddy_data:
+  caddy_config:
+  prometheus_data:
+  loki_data:
+  tempo_data:
+  grafana_data:
+  static_data:
+  docs_developer:
+  docs_api:
+
+networks:
+  frontend:
+    driver: bridge
+  backend:
+    driver: bridge
+  monitoring:
+    driver: bridge

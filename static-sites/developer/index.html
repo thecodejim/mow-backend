@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Developer Documentation - MyDomain</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+            background: #1e1e1e;
+            color: #d4d4d4;
+            min-height: 100vh;
+            padding: 2rem;
+        }
+        .dev-container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        header {
+            border-bottom: 2px solid #007acc;
+            padding-bottom: 1rem;
+            margin-bottom: 2rem;
+        }
+        h1 {
+            color: #007acc;
+            font-size: 2.5rem;
+            margin-bottom: 0.5rem;
+        }
+        .subtitle {
+            color: #808080;
+            font-size: 1.1rem;
+        }
+        .terminal {
+            background: #2d2d2d;
+            border-radius: 8px;
+            padding: 1.5rem;
+            margin: 2rem 0;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+        }
+        .terminal-header {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 1rem;
+        }
+        .terminal-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+        }
+        .red { background: #ff5f56; }
+        .yellow { background: #ffbd2e; }
+        .green { background: #27c93f; }
+        code {
+            color: #4ec9b0;
+            font-family: inherit;
+        }
+        pre {
+            overflow-x: auto;
+            line-height: 1.5;
+        }
+        .comment { color: #6a9955; }
+        .string { color: #ce9178; }
+        .keyword { color: #569cd6; }
+        .function { color: #dcdcaa; }
+        .section {
+            margin: 3rem 0;
+        }
+        h2 {
+            color: #4ec9b0;
+            margin-bottom: 1rem;
+            font-size: 1.8rem;
+        }
+        .endpoint {
+            background: #252526;
+            padding: 1rem;
+            border-radius: 6px;
+            margin: 1rem 0;
+            border-left: 3px solid #007acc;
+        }
+        .method {
+            display: inline-block;
+            padding: 3px 8px;
+            border-radius: 4px;
+            font-weight: bold;
+            margin-right: 1rem;
+        }
+        .get { background: #61affe; color: white; }
+        .post { background: #49cc90; color: white; }
+        .put { background: #fca130; color: white; }
+        .delete { background: #f93e3e; color: white; }
+        .api-link {
+            display: inline-block;
+            margin-top: 1rem;
+            padding: 12px 24px;
+            background: #007acc;
+            color: white;
+            text-decoration: none;
+            border-radius: 4px;
+            transition: background 0.3s ease;
+        }
+        .api-link:hover {
+            background: #005a9e;
+        }
+        .nav-links {
+            margin-top: 3rem;
+            padding-top: 2rem;
+            border-top: 1px solid #333;
+        }
+        .nav-links a {
+            color: #007acc;
+            text-decoration: none;
+            margin-right: 2rem;
+            transition: color 0.3s ease;
+        }
+        .nav-links a:hover {
+            color: #4ec9b0;
+            text-decoration: underline;
+        }
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 2rem;
+            margin: 2rem 0;
+        }
+        .card {
+            background: #252526;
+            padding: 1.5rem;
+            border-radius: 8px;
+            border: 1px solid #333;
+            transition: transform 0.2s ease, border-color 0.2s ease;
+        }
+        .card:hover {
+            transform: translateY(-2px);
+            border-color: #007acc;
+        }
+        .card h3 {
+            color: #4ec9b0;
+            margin-bottom: 0.5rem;
+        }
+        .card p {
+            color: #808080;
+            line-height: 1.6;
+        }
+    </style>
+</head>
+<body>
+    <div class="dev-container">
+        <header>
+            <h1>Developer Documentation</h1>
+            <p class="subtitle">Build amazing things with our API</p>
+        </header>
+        
+        <div class="terminal">
+            <div class="terminal-header">
+                <div class="terminal-dot red"></div>
+                <div class="terminal-dot yellow"></div>
+                <div class="terminal-dot green"></div>
+            </div>
+            <pre><code><span class="comment"># Quick Start - Get your API status</span>
+$ curl -X GET https://api.mydomain.com/v1/status \
+  -H <span class="string">"Authorization: Bearer YOUR_API_TOKEN"</span>
+
+<span class="comment"># Response</span>
+{
+  <span class="string">"status"</span>: <span class="string">"operational"</span>,
+  <span class="string">"version"</span>: <span class="string">"1.0.0"</span>,
+  <span class="string">"timestamp"</span>: <span class="string">"2025-01-15T10:00:00Z"</span>,
+  <span class="string">"services"</span>: {
+    <span class="string">"database"</span>: <span class="string">"healthy"</span>,
+    <span class="string">"cache"</span>: <span class="string">"healthy"</span>,
+    <span class="string">"queue"</span>: <span class="string">"healthy"</span>
+  }
+}</code></pre>
+        </div>
+
+        <section class="section">
+            <h2>Getting Started</h2>
+            <div class="grid">
+                <div class="card">
+                    <h3>🔐 Authentication</h3>
+                    <p>Secure your API calls with JWT tokens. Support for both session-based and token-based authentication.</p>
+                </div>
+                <div class="card">
+                    <h3>📊 Rate Limiting</h3>
+                    <p>Default limit of 1000 requests per hour. Higher limits available for production applications.</p>
+                </div>
+                <div class="card">
+                    <h3>🌍 Environments</h3>
+                    <p>Test in development, deploy to production. Separate endpoints for each environment.</p>
+                </div>
+            </div>
+        </section>
+
+        <section class="section">
+            <h2>API Endpoints</h2>
+            
+            <div class="endpoint">
+                <span class="method get">GET</span>
+                <code>/api/v1/health</code>
+                <p style="margin-top: 0.5rem; color: #808080;">Check the health status of the API</p>
+            </div>
+            
+            <div class="endpoint">
+                <span class="method post">POST</span>
+                <code>/api/v1/auth/login</code>
+                <p style="margin-top: 0.5rem; color: #808080;">Authenticate and receive access tokens</p>
+            </div>
+            
+            <div class="endpoint">
+                <span class="method get">GET</span>
+                <code>/api/v1/users</code>
+                <p style="margin-top: 0.5rem; color: #808080;">Retrieve a paginated list of users</p>
+            </div>
+            
+            <div class="endpoint">
+                <span class="method post">POST</span>
+                <code>/api/v1/users</code>
+                <p style="margin-top: 0.5rem; color: #808080;">Create a new user account</p>
+            </div>
+        </section>
+
+        <section class="section">
+            <h2>Code Examples</h2>
+            
+            <div class="terminal">
+                <div class="terminal-header">
+                    <div class="terminal-dot red"></div>
+                    <div class="terminal-dot yellow"></div>
+                    <div class="terminal-dot green"></div>
+                </div>
+                <pre><code><span class="comment"># Python Example</span>
+<span class="keyword">import</span> requests
+
+<span class="keyword">def</span> <span class="function">get_api_status</span>():
+    url = <span class="string">"https://api.mydomain.com/v1/status"</span>
+    headers = {
+        <span class="string">"Authorization"</span>: <span class="string">"Bearer YOUR_API_TOKEN"</span>,
+        <span class="string">"Content-Type"</span>: <span class="string">"application/json"</span>
+    }
+    
+    response = requests.get(url, headers=headers)
+    <span class="keyword">return</span> response.json()
+
+<span class="comment"># Usage</span>
+status = get_api_status()
+<span class="keyword">print</span>(status[<span class="string">"status"</span>])  <span class="comment"># Output: "operational"</span></code></pre>
+            </div>
+        </section>
+        
+        <a href="http://api.developer.localhost" class="api-link">View Full OpenAPI Specification →</a>
+        
+        <div class="nav-links">
+            <a href="http://localhost">Home</a>
+            <a href="http://admin.localhost">Admin Portal</a>
+            <a href="http://grafana.localhost">Monitoring</a>
+            <a href="https://github.com/yourusername/yourrepo">GitHub</a>
+        </div>
+    </div>
+</body>
+</html>

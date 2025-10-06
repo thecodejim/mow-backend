@@ -1,0 +1,70 @@
+# Development environment overrides
+# Usage: docker compose -f docker-compose.base.yml -f docker-compose.dev.yml up
+
+services:
+  postgres:
+    ports:
+      - "5432:5432"
+
+  caddy:
+    volumes:
+      - ./caddy/Caddyfile.dev:/etc/caddy/Caddyfile:ro
+    ports:
+      - "2019:2019"
+
+  django:
+    build:
+      target: development
+    environment:
+      BUILD_TARGET: development
+      OTEL_SERVICE_NAME: mow-backend-django-1
+      OTEL_LOG_LEVEL: debug
+      OTEL_TRACES_SAMPLER: parentbased_always_on
+      DJANGO_SETTINGS_MODULE: mow.settings.dev
+      DEBUG: True
+      DISABLE_CACHE_IN_DEV: ${DISABLE_CACHE_IN_DEV:-True}
+    volumes:
+      - ./django/src:/app
+      - ./django/test-data:/test-data
+    command: ["/app/entrypoint.sh", "dev"]
+    ports:
+      - "8000:8000"  # Expose Django directly for debugging
+
+  supercronic:
+    volumes:
+      # Ensure ./supercronic/crontab is world-readable on the host (typical 0644) so cronuser can read /etc/crontab:ro
+      - ./supercronic/crontab:/etc/crontab:ro
+      - ./supercronic/scripts:/scripts:ro
+
+  # ===================
+  # Development Tools
+  # ===================
+
+  # To catch outgoing emails
+  mailpit:
+    image: axllent/mailpit:v1.27.8
+    ports:
+      - "1025:1025" # SMTP
+      - "8025:8025" # Web UI
+    networks:
+      - backend
+
+  # PgAdmin for database management
+  pgadmin:
+    image: dpage/pgadmin4:9.8.0
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD}
+      PGADMIN_CONFIG_SERVER_MODE: ${PGADMIN_CONFIG_SERVER_MODE:-False}
+    ports:
+      - "5050:80"
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    networks:
+      - backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  pgadmin_data:

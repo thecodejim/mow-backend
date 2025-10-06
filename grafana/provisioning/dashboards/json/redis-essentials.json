@@ -1,0 +1,53 @@
+{
+  "id": null,
+  "uid": "redis-essentials",
+  "title": "Redis - Essentials",
+  "schemaVersion": 39,
+  "version": 1,
+  "tags": ["redis", "starter"],
+  "time": {"from": "now-6h", "to": "now"},
+  "panels": [
+    {
+      "type": "stat",
+      "title": "Redis Up",
+      "id": 1,
+      "gridPos": {"h": 4, "w": 4, "x": 0, "y": 0},
+      "targets": [{"expr": "max(redis_up)", "datasource": "Prometheus"}]
+    },
+    {
+      "type": "timeseries",
+      "title": "Connected Clients",
+      "id": 2,
+      "gridPos": {"h": 8, "w": 8, "x": 4, "y": 0},
+      "targets": [{"expr": "redis_connected_clients", "datasource": "Prometheus"}]
+    },
+    {
+      "type": "timeseries",
+      "title": "Ops / sec",
+      "id": 3,
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+      "targets": [{"expr": "rate(redis_commands_processed_total[1m])", "datasource": "Prometheus", "legendFormat": "ops/s"}]
+    },
+    {
+      "type": "timeseries",
+      "title": "Memory Used (bytes)",
+      "id": 4,
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
+      "targets": [{"expr": "redis_memory_used_bytes", "datasource": "Prometheus"}]
+    },
+    {
+      "type": "timeseries",
+      "title": "Evicted Keys",
+      "id": 5,
+      "gridPos": {"h": 8, "w": 6, "x": 12, "y": 8},
+      "targets": [{"expr": "increase(redis_evicted_keys_total[5m])", "datasource": "Prometheus"}]
+    },
+    {
+      "type": "timeseries",
+      "title": "Keys per DB",
+      "id": 6,
+      "gridPos": {"h": 8, "w": 6, "x": 18, "y": 8},
+      "targets": [{"expr": "redis_db_keys", "datasource": "Prometheus", "legendFormat": "{{db}}"}]
+    }
+  ]
+}

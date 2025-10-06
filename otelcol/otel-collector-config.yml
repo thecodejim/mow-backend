@@ -1,0 +1,101 @@
+extensions:
+  # Require a shared bearer token for any OTLP ingestion
+  bearertokenauth:
+    scheme: "Bearer"
+    token: ${OTEL_WRITE_TOKEN}
+
+receivers:
+  # Accept OTLP from Django & mobile apps
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+        auth:
+          authenticator: bearertokenauth
+      http:
+        endpoint: 0.0.0.0:4318
+        auth:
+          authenticator: bearertokenauth
+
+  # Collect Docker container logs directly from the host JSON log files
+  filelog:
+    include:
+      - /var/lib/docker/containers/*/*-json.log
+    start_at: end
+    operators:
+      - id: parser-docker
+        timestamp:
+          layout: '%Y-%m-%dT%H:%M:%S.%LZ'
+          parse_from: attributes.time
+        type: json_parser
+      - field: attributes.time
+        type: remove
+      - id: extract_metadata_from_docker_tag
+        parse_from: attributes.attrs.tag
+        regex: ^(?P<name>[^\|]+)\|(?P<image_name>[^\|]+)\|(?P<id>[^$]+)$
+        type: regex_parser
+        if: 'attributes?.attrs?.tag != nil'
+      - from: attributes.name
+        to: resource["service.name"]
+        type: move
+        if: 'attributes?.name != nil'
+      - from: attributes.image_name
+        to: resource["docker.image.name"]
+        type: move
+        if: 'attributes?.image_name != nil'
+      - from: attributes.id
+        to: resource["docker.container.id"]
+        type: move
+        if: 'attributes?.id != nil'
+      - field: attributes.attrs.tag
+        type: remove
+        if: 'attributes?.attrs?.tag != nil'
+      - from: attributes.log
+        to: body
+        type: move
+
+processors:
+  memory_limiter:
+    check_interval: 2s
+    limit_percentage: 75
+    spike_limit_percentage: 20
+  batch:
+    timeout: 1s
+    send_batch_max_size: 8192
+  resourcedetection:
+    detectors: [env, system]
+    timeout: 2s
+
+exporters:
+  # Expose app metrics in Prometheus format (Prometheus scrapes this)
+  prometheus:
+    endpoint: 0.0.0.0:8889  # scrape this from Prometheus
+    namespace: mow
+    resource_to_telemetry_conversion:
+      enabled: true
+  # Send traces/metrics/logs to Tempo/Loki
+  # Traces → Tempo (Tempo already listens on 4317/4318 per your compose)
+  otlp/tempo:
+    endpoint: tempo:4317
+    tls:
+      insecure: true
+  # Logs → Loki (preferred: native OTLP HTTP in Loki; alt: lokiexporter)
+  otlphttp/loki:
+    endpoint: http://loki:3100/otlp  # Loki's native OTLP HTTP ingest
+    # (No auth for local; add auth header if you protect Loki)
+
+service:
+  extensions: [bearertokenauth]
+  pipelines:
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, batch, resourcedetection]
+      exporters: [prometheus]
+    logs:
+      receivers: [otlp, filelog]
+      processors: [memory_limiter, batch, resourcedetection]
+      exporters: [otlphttp/loki]
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, batch, resourcedetection]
+      exporters: [otlp/tempo]

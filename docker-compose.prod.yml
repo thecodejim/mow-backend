@@ -1,0 +1,128 @@
+# Production environment overrides
+# Usage: docker compose -f docker-compose.base.yml -f docker-compose.prod.yml up
+
+# TODO: Keep a systemd unit that runs docker compose up -d and restarts on failure
+
+x-django-one-shot: &django-one-shot
+  build:
+    context: ./django
+    dockerfile: Dockerfile
+    target: production
+  environment:
+    BUILD_TARGET: production
+    DJANGO_SETTINGS_MODULE: mow.settings.prod
+    DEBUG: False
+    SQL_DEBUG: False
+    POSTGRES_DB: ${POSTGRES_DB}
+    POSTGRES_HOST: ${POSTGRES_HOST:-postgres}
+    POSTGRES_PORT: ${POSTGRES_PORT:-5432}
+    POSTGRES_USER: ${POSTGRES_USER}
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    DATABASE_URL: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${POSTGRES_HOST:-postgres}:${POSTGRES_PORT:-5432}/${POSTGRES_DB}"
+
+services:
+  caddy:
+    environment:
+      TLS_EMAIL: ${TLS_EMAIL}
+      DOMAIN_NAME: ${DOMAIN_NAME}
+      PROMETHEUS_USER: ${PROMETHEUS_USER}
+      PROMETHEUS_PASSWORD_HASH: ${PROMETHEUS_PASSWORD_HASH}
+      HEALTH_CHECK_TOKEN: ${HEALTH_CHECK_TOKEN}
+    volumes:
+      - ./caddy/Caddyfile.prod:/etc/caddy/Caddyfile:ro
+    restart: unless-stopped
+
+  # Run DB migrations once per deploy
+  django-migrate:
+    <<: *django-one-shot
+    command: [ "python", "manage.py", "migrate", "--noinput" ]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - backend
+    restart: no
+
+  # Collect static into the shared volume once per deploy
+  django-collectstatic:
+    <<: *django-one-shot
+    command: [ "python", "manage.py", "collectstatic", "--noinput" ]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - static_data:/srv/collected-static
+    networks:
+      - backend
+    restart: no
+
+  django:
+    build:
+      target: production
+    environment:
+      BUILD_TARGET: production
+      OTEL_SERVICE_NAME: django-app-prod
+      GUNICORN_MAX_REQUESTS: ${GUNICORN_MAX_REQUESTS:-2000}
+      GUNICORN_MAX_REQUESTS_JITTER: ${GUNICORN_MAX_REQUESTS_JITTER:-200}
+      DJANGO_SETTINGS_MODULE: mow.settings.prod
+      DEBUG: False
+      SQL_DEBUG: False
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS}
+      CORS_ALLOW_ALL_ORIGINS: False
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
+      CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS}
+      DOMAIN_NAME: ${DOMAIN_NAME}
+      ADMIN_DOMAIN: ${ADMIN_DOMAIN}
+      PORTAL_DOMAIN: ${PORTAL_DOMAIN}
+    ports: []   # remove host exposure in prod
+    command: ["/app/entrypoint.sh", "prod"]
+    restart: unless-stopped
+    depends_on:
+      django-migrate:
+        condition: service_completed_successfully
+      django-collectstatic:
+        condition: service_completed_successfully
+
+  postgres:
+    ports: []   # remove host exposure in prod
+    restart: unless-stopped
+
+  redis:
+    ports: []   # remove host exposure in prod
+    restart: unless-stopped
+
+  supercronic:
+    restart: unless-stopped
+
+  otelcol:
+    ports: []   # remove host exposure in prod
+    restart: unless-stopped
+
+  prometheus:
+    ports: []   # remove host exposure in prod
+    restart: unless-stopped
+
+  loki:
+    restart: unless-stopped
+
+  tempo:
+    restart: unless-stopped
+
+  grafana:
+    environment:
+      GF_SESSION_PROVIDER: postgres
+      GF_SESSION_PROVIDER_CONFIG: "user=grafana password=${GF_DATABASE_PASSWORD} host=${POSTGRES_HOST:-postgres} port=${POSTGRES_PORT:-5432} dbname=grafana"
+    ports: []   # remove host exposure in prod
+    restart: unless-stopped
+
+  postgres-exporter:
+    ports: []   # remove host exposure in prod
+    restart: unless-stopped
+
+  redis-exporter:
+    ports: []   # remove host exposure in prod
+    restart: unless-stopped
+
+  mkdocs:
+    ports: []   # remove host exposure in prod
+    restart: unless-stopped

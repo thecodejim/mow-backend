@@ -1,0 +1,22 @@
+site_name: "{{ site_name }}"
+site_url: "{{ site_url }}"
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.instant
+    - content.code.copy
+plugins:
+  - search
+  - swagger-ui-tag
+markdown_extensions:
+  - admonition
+  - codehilite
+  - toc:
+      permalink: true
+
+# We use a combined docs_dir generated at build time
+docs_dir: "{{ docs_dir }}"
+
+# Auto-nav (no explicit nav block). MkDocs will use folder/file order.
+# You can later switch to a custom nav if you want strict ordering.

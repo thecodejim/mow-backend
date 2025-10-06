@@ -1,0 +1,43 @@
+# Base requirements for both development and production
+
+# Django Core
+Django
+django-environ
+django-health-check
+psutil
+python-json-logger
+
+# REST API
+djangorestframework
+djangorestframework-simplejwt
+django-cors-headers
+drf-spectacular  # OpenAPI 3.0 schema generation
+
+# Caching
+redis
+
+# Web Server
+gunicorn
+
+# Date & Time
+django-recurrence
+
+# Utilities
+django-filter
+
+# PDF Generation
+weasyprint
+
+# External APIs
+googlemaps
+
+# Open Telemetry
+opentelemetry-distro
+opentelemetry-exporter-otlp
+opentelemetry-instrumentation-django
+opentelemetry-instrumentation-psycopg
+opentelemetry-instrumentation-redis
+opentelemetry-instrumentation-requests
+opentelemetry-instrumentation-logging
+opentelemetry-propagator-b3
+opentelemetry-sdk

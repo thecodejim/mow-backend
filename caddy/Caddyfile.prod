@@ -1,0 +1,239 @@
+# TODO: Caddyfile input is not formatted; run 'caddy fmt --overwrite' to fix inconsistencies
+
+# TODO: consider rate limits for all health check and metrics endpoints
+
+# TODO: Consider a global Caddy IP-based limit for sensitive routes
+
+# Production Caddyfile
+# Serves multiple sites with automatic HTTPS via Let's Encrypt
+{
+	email {$TLS_EMAIL}
+
+	metrics {
+		per_host
+	}
+
+	#
+	# TODO: Remove this very soon before deploying to prod.
+	#
+	# WARNING! Use the staging server for now until we are sure it all works.
+	# This avoids CA rate limiting during dev / deploy.
+	#
+	#
+	acme_ca https://acme-staging-v02.api.letsencrypt.org/directory
+}
+
+# Define a reusable snippet for common security headers
+(security_headers) {
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+                Permissions-Policy "geolocation=(), microphone=(), camera=()"
+
+		#
+		# TODO: Change this once we are sure tls works correctly.
+		#
+		# WARNING! Do not use 'includeSubDomains; preload' until we are absolutely sure all parts
+		# of the site are using https correctly.
+		#
+		# This has irreversible consequences!
+		#
+		Strict-Transport-Security "max-age=31536000"
+		#Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+
+		#
+		# Global CSP (adjust to your needs; consider nonces for inline scripts) - override if needed
+        #
+		# TODO: Tune this once we are up and running
+        #
+        #
+		Content-Security-Policy "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none';"
+	}
+}
+
+# Define a reusable snippet for JSON logging
+(json_logging) {
+	log {
+		output stdout
+		format json
+	}
+}
+
+# Internal-only metrics endpoint on the same port as dev
+:2019 {
+  # Optional defense-in-depth if this ever gets accidentally published:
+  @not_private not remote_ip 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7
+  respond @not_private 403
+
+  metrics
+}
+
+# Main site
+{$DOMAIN_NAME}, www.{$DOMAIN_NAME} {
+    @health path /health
+    respond @health 200
+
+	root * /srv/main
+	file_server
+	encode zstd gzip
+
+	import security_headers
+	# Override X-Frame-Options if needed, but DENY is good
+
+	# Redirect www to non-www
+	@www host www.{$DOMAIN_NAME}
+	redir @www https://{$DOMAIN_NAME}{uri} permanent
+
+	handle_errors {
+		respond "{http.error.status_code} {http.error.status_text}"
+	}
+
+	import json_logging
+}
+
+# Admin portal (Django app)
+admin.{$DOMAIN_NAME} {
+	encode zstd gzip
+
+	# Never expose health publicly
+	@health path /health*
+	respond @health 403
+
+	handle /static/* {
+		root * /srv
+		file_server
+		# Django collectstatic produces versioned files when using ManifestStaticFilesStorage or similar
+		header Cache-Control "public, max-age=31536000, immutable"
+	}
+
+	reverse_proxy django:8000 {
+		health_uri /health/
+		health_interval 30s
+		health_timeout 5s
+        header_up X-Health-Token {$HEALTH_CHECK_TOKEN}
+	}
+
+	import security_headers
+	# Loosen X-Frame-Options for admin if it uses iframes
+	# TODO: remove this if not needed
+	header {
+		-X-Frame-Options
+		X-Frame-Options SAMEORIGIN
+	}
+
+	handle_errors {
+		respond "{http.error.status_code} {http.error.status_text}"
+	}
+
+	import json_logging
+}
+
+# Consumer portal
+portal.{$DOMAIN_NAME} {
+    encode zstd gzip
+
+    # Never expose health publicly
+    @health path /health*
+    respond @health 403
+
+    handle /static/* {
+        root * /srv
+        file_server
+        # Django collectstatic produces versioned files when using ManifestStaticFilesStorage or similar
+        header Cache-Control "public, max-age=31536000, immutable"
+    }
+
+    reverse_proxy django:8000 {
+        health_uri /health/
+        health_interval 30s
+        health_timeout 5s
+        header_up X-Health-Token {$HEALTH_CHECK_TOKEN}
+    }
+
+    import security_headers
+
+    handle_errors {
+        respond "{http.error.status_code} {http.error.status_text}"
+    }
+
+    import json_logging
+}
+
+# Developer documentation
+developer.{$DOMAIN_NAME} {
+	# GitHub webhook for docs
+	@ghwebhook path /hooks/github
+	handle @ghwebhook {
+		reverse_proxy docs-builder:8001
+	}
+
+	root * /srv/developer
+	file_server
+	encode zstd gzip
+
+	import security_headers
+
+	handle_errors {
+		respond "{http.error.status_code} {http.error.status_text}"
+	}
+
+	import json_logging
+}
+
+# API documentation
+api.developer.{$DOMAIN_NAME} {
+	root * /srv/api
+	file_server
+	encode zstd gzip
+
+	import security_headers
+
+	handle_errors {
+		respond "{http.error.status_code} {http.error.status_text}"
+	}
+
+	import json_logging
+}
+
+# Grafana monitoring dashboard
+grafana.{$DOMAIN_NAME} {
+	encode zstd gzip
+
+    # TODO: consider making this internal network only
+
+	reverse_proxy grafana:3000 {
+		health_uri /api/health
+		health_interval 30s
+		health_timeout 5s
+	}
+
+	import security_headers
+
+	handle_errors {
+		respond "{http.error.status_code} {http.error.status_text}"
+	}
+
+	import json_logging
+}
+
+# Prometheus (with basic auth in production)
+prometheus.{$DOMAIN_NAME} {
+	encode zstd gzip
+
+    # TODO: consider making this internal network only
+
+	basicauth /* {
+		{$PROMETHEUS_USER} {$PROMETHEUS_PASSWORD_HASH}
+	}
+
+	reverse_proxy prometheus:9090
+
+	import security_headers
+
+	handle_errors {
+		respond "{http.error.status_code} {http.error.status_text}"
+	}
+
+	import json_logging
+}

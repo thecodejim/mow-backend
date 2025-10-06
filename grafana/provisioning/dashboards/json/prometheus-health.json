@@ -1,0 +1,63 @@
+{
+  "id": null,
+  "uid": "prom-health",
+  "title": "Prometheus - Scrape Health",
+  "schemaVersion": 39,
+  "version": 1,
+  "tags": ["prometheus", "starter"],
+  "time": {"from": "now-6h", "to": "now"},
+  "templating": {
+    "list": [
+      {
+        "name": "job",
+        "type": "query",
+        "datasource": "Prometheus",
+        "refresh": 2,
+        "query": "label_values(up, job)",
+        "includeAll": true,
+        "multi": true,
+        "current": {"selected": false, "text": "All", "value": ".*"}
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "stat",
+      "title": "Targets Down",
+      "id": 1,
+      "gridPos": {"h": 4, "w": 4, "x": 0, "y": 0},
+      "targets": [{"expr": "sum(up{job=~\"$job\"} == 0)", "datasource": "Prometheus"}]
+    },
+    {
+      "type": "table",
+      "title": "Target Status",
+      "id": 2,
+      "gridPos": {"h": 10, "w": 10, "x": 4, "y": 0},
+      "targets": [
+        {"expr": "up{job=~\"$job\"}", "datasource": "Prometheus", "legendFormat": "{{job}} {{instance}}"}
+      ],
+      "transformations": [{"id": "labelsToFields"}]
+    },
+    {
+      "type": "timeseries",
+      "title": "Scrape Duration (s)",
+      "id": 3,
+      "gridPos": {"h": 8, "w": 10, "x": 14, "y": 0},
+      "targets": [{"expr": "avg by (job) (scrape_duration_seconds{job=~\"$job\"})", "datasource": "Prometheus", "legendFormat": "{{job}}"}]
+    },
+    {
+      "type": "timeseries",
+      "title": "Samples Ingested",
+      "id": 4,
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 10},
+      "targets": [{"expr": "sum by (job) (scrape_samples_post_metric_relabeling{job=~\"$job\"})", "datasource": "Prometheus", "legendFormat": "{{job}}"}]
+    },
+    {
+      "type": "timeseries",
+      "title": "Evaluation Duration (Prometheus rules)",
+      "id": 5,
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 10},
+      "targets": [{"expr": "prometheus_rule_evaluation_duration_seconds", "datasource": "Prometheus", "legendFormat": "{{rule_group}}"}]
+    }
+  ]
+}

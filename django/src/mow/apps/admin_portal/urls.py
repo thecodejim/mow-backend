@@ -1,0 +1,12 @@
+from django.urls import path, include
+from django.contrib import admin
+from . import views
+
+urlpatterns = [
+    path("", views.dashboard, name="dashboard"),
+    path("login/", views.login_view, name="login"),
+    path("logout/", views.logout_view, name="logout"),
+    path("dj-admin/", admin.site.urls),
+    path("api/v1/", include(("mow.apps.admin_portal.api.v1.urls", "admin_portal_api_v1"),
+                            namespace="admin_portal_api_v1")),
+]

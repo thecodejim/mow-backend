@@ -1,0 +1,23 @@
+[run]
+branch = True
+source =
+    mow
+relative_files = True
+omit =
+    */migrations/*
+    */tests/*
+    */settings/dev.py
+    */settings/test.py
+    manage.py
+
+[report]
+show_missing = True
+skip_covered = True
+exclude_lines =
+    pragma: no cover
+    if TYPE_CHECKING:
+    if settings.DEBUG:
+    raise NotImplementedError
+
+[html]
+directory = htmlcov

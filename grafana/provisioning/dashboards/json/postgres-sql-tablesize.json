@@ -1,0 +1,26 @@
+{
+  "id": null,
+  "uid": "pg-tablesizes",
+  "title": "PostgreSQL - Table Sizes (direct SQL)",
+  "schemaVersion": 39,
+  "version": 1,
+  "tags": ["postgres", "sql", "starter"],
+  "time": {"from": "now-30d", "to": "now"},
+  "panels": [
+    {
+      "type": "table",
+      "title": "Table Size (MB)",
+      "id": 1,
+      "gridPos": {"h": 16, "w": 24, "x": 0, "y": 0},
+      "datasource": "PostgreSQL",
+      "targets": [
+        {
+          "format": "table",
+          "rawSql": "SELECT schemaname || '.' || relname AS table, round(pg_total_relation_size(relid)/1024.0/1024.0,2) AS size_mb FROM pg_catalog.pg_statio_user_tables ORDER BY pg_total_relation_size(relid) DESC LIMIT 50;",
+          "refId": "A"
+        }
+      ],
+      "options": {"showHeader": true}
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+# TODO: pin all versions
+fastapi
+uvicorn[standard]
+GitPython
+Jinja2
+mkdocs
+mkdocs-material
+mkdocs-swagger-ui-tag

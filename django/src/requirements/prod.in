@@ -1,0 +1,8 @@
+# Production requirements
+# Includes all base requirements plus production-specific packages
+
+# Include base requirements
+-r base.txt
+
+# Psycopg 3 Postgres driver - This distribution package is an optional component of Psycopg 3: it contains the optional optimization package psycopg_c.
+psycopg[c,pool]
