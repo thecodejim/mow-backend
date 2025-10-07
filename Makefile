@@ -14,7 +14,7 @@ CA_LOCAL = caddy-local-root.crt
 DOCKER_COMPOSE_DEV := docker compose -f docker-compose.base.yml -f docker-compose.dev.yml
 DOCKER_COMPOSE_PROD := docker compose -f docker-compose.base.yml -f docker-compose.prod.yml
 
-.PHONY: help dj_secret caddy-hash-password env prod-env build prod-build up up-detach restart rebuild ps logs down stop kill clean caddy-mac-trust dj-test-health-internal dj-test-health-external dj-test-health-denied dj-shell dj-load-test-data dj-test dj-coverage dj-coverage-html dj-coverage-annotate dj-ci-test dj-lint dj-format dj-makemigrations dj-migrate dj-createsuperuser dj-collectstatic dj-flush dj-openapi mk-build
+.PHONY: help dj_secret caddy-hash-password env prod-env build prod-build up up-detach restart rebuild ps logs down stop kill clean caddy-mac-trust dj-test-health-internal dj-test-health-external dj-test-health-denied dj-shell dj-load-test-data dj-test dj-coverage dj-coverage-html dj-coverage-annotate dj-ci-test dj-makemigrations dj-migrate dj-createsuperuser dj-collectstatic dj-flush dj-openapi dj-lint dj-lint-fix dj-lint-unsafe dj-lint-diff dj-format dj-format-check dj-imports dj-ruff-version mk-build
 
 help: ## Show this help message
 	@echo 'Usage: make [command]'
@@ -134,12 +134,6 @@ dj-ci-test: ## Run django tests with ci-friendly args (no TTY, explicit exit on 
 		-e DJANGO_SETTINGS_MODULE=mow.settings.test \
 		django python manage.py test
 
-dj-lint: ## Lint the django code (ruff) (dev only)
-	$(DOCKER_COMPOSE_DEV) exec django ruff check django/src
-
-dj-format: ## Format the django code (ruff) (dev only)
-	$(DOCKER_COMPOSE_DEV) exec django ruff format django/src
-
 dj-makemigrations: ## Create new django migrations (dev only)
 	$(DOCKER_COMPOSE_DEV) run --rm django python manage.py makemigrations
 
@@ -160,6 +154,32 @@ dj-openapi: ## Generate OpenAPI specs (admin & volunteer) into ./api/
 	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --entrypoint "" \
 		-e DJANGO_SETTINGS_MODULE=mow.settings.dev \
 		django python manage.py generate_openapi
+
+# --- Ruff (scoped to /app) ---------------------------------------------------
+
+dj-lint: ## Lint the django code (ruff) (dev only)
+	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --workdir /app django ruff check /app
+
+dj-lint-fix: ## Lint + safe autofix (ruff) (dev only)
+	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --workdir /app django ruff check /app --fix
+
+dj-lint-unsafe: ## Lint + include unsafe/semantic fixes (ruff) (dev only)
+	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --workdir /app django ruff check /app --fix --unsafe-fixes
+
+dj-lint-diff: ## Show lint diff without changing files (ruff) (CI-friendly)
+	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --workdir /app django ruff check /app --diff
+
+dj-format: ## Format the django code (ruff) (dev only)
+	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --workdir /app django ruff format /app
+
+dj-format-check: ## Check formatting without changing files (CI-friendly)
+	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --workdir /app django ruff format /app --check
+
+dj-imports: ## Only sort/clean imports (isort-in-ruff) (dev only)
+	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --workdir /app django ruff check /app --select I --fix
+
+dj-ruff-version: ## Print Ruff version inside the django container
+	$(DOCKER_COMPOSE_DEV) run --rm --no-deps django ruff --version
 
 mk-build: ## Trigger a manual mkdocs build
 	curl -sS -X POST -H "Authorization: Bearer ${DOCS_BUILD_TOKEN}" http://localhost:8001/build

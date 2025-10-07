@@ -23,8 +23,10 @@ services:
       DJANGO_SETTINGS_MODULE: mow.settings.dev
       DEBUG: True
       DISABLE_CACHE_IN_DEV: ${DISABLE_CACHE_IN_DEV:-True}
+      RUFF_CONFIG: /ruff/pyproject.toml
     volumes:
       - ./django/src:/app
+      - ./pyproject.toml:/ruff/pyproject.toml:ro
       - ./django/test-data:/test-data
     command: ["/app/entrypoint.sh", "dev"]
     ports:

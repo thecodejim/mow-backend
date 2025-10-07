@@ -1,0 +1,53 @@
+[tool.ruff]
+extend-exclude = [
+  # non-Python/irrelevant dirs
+  "**/templates",
+  "**/static",
+  # generated/noisy
+  "**/migrations",
+]
+line-length = 120
+indent-width = 4
+target-version = "py313"
+
+[tool.ruff.lint]
+# Core + Django + useful bundles
+select = [
+  "EM",  # error-msg
+  "PT",  # flake-pytest-style
+  "B",   # flake8-bugbear
+  "C4",  # flake8-comprehensions
+  "DJ",  # flake8-django
+  "SIM", # flake8-simplify
+  "I",   # isort
+  "N",   # pep8-naming
+  "E",   # pycodestyle errors
+  "W",   # pycodestyle warnings
+  "F",   # pyflakes
+  "PL",  # pylint subset
+  "UP",  # pyupgrade
+  "RUF", # ruff-specific
+]
+ignore = [
+  "E203",  # slice colon spacing (Black-style compat)
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Migrations: de-noise aggressively
+"**/migrations/*.py" = ["E501","F401","F841","B","PL","SIM","DJ","N"]
+# Settings often use star imports / env shims
+"mow/settings/*.py" = ["F403","F405"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["mow"]
+combine-as-imports = true
+force-sort-within-sections = true
+
+[tool.ruff.lint.pyupgrade]
+keep-runtime-typing = false
+
+[tool.ruff.format]
+quote-style = "single"
+indent-style = "space"
+skip-magic-trailing-comma = false
+line-ending = "auto"
