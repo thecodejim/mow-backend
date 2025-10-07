@@ -17,14 +17,18 @@ class LimitOffsetPagination(DRFLimitOffset):
     max_limit = 50
 
     def get_paginated_response(self, data):
-        return Response(OrderedDict([
-            ("limit", self.limit),
-            ("offset", self.offset),
-            ("count", self.count),
-            ("next", self.get_next_link()),
-            ("previous", self.get_previous_link()),
-            ("results", data),
-        ]))
+        return Response(
+            OrderedDict(
+                [
+                    ('limit', self.limit),
+                    ('offset', self.offset),
+                    ('count', self.count),
+                    ('next', self.get_next_link()),
+                    ('previous', self.get_previous_link()),
+                    ('results', data),
+                ]
+            )
+        )
 
 
 def get_paginated_response(*, pagination_class, serializer_class, queryset, request, view):
@@ -41,6 +45,7 @@ def get_paginated_response(*, pagination_class, serializer_class, queryset, requ
 # No business logic should live in APIs
 # Keep validation in the service layer
 
+
 class AdminUserListApi(APIView):
     """
     Admin: List users (read-only)
@@ -49,6 +54,7 @@ class AdminUserListApi(APIView):
     - Explicit pagination helper.
     - Nested OutputSerializer defines response shape.
     """
+
     authentication_classes = (JWTAuthentication, SessionAuthentication)
     permission_classes = (IsAuthenticated, IsAdminRole, IsAdminHost)
 

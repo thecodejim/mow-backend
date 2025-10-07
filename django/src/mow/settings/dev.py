@@ -25,7 +25,7 @@ if get_bool('DISABLE_CACHE_IN_DEV', True):
 # Session - dev overrides
 SESSION_COOKIE_SECURE = False
 SESSION_COOKIE_HTTPONLY = True
-SESSION_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_SAMESITE = 'Lax'
 
 
 # Static files (CSS, JavaScript, Images) - dev overrides
@@ -39,24 +39,24 @@ REST_FRAMEWORK['DEFAULT_PERMISSION_CLASSES'] = ['rest_framework.permissions.Allo
 # CORS Configuration - dev overrides
 # More permissive in development
 CORS_ALLOWED_ORIGINS = [
-    "http://localhost:3000",
-    "http://localhost:8080",
-    "http://localhost:8081",
-    "http://localhost:8082",
-    "http://localhost:8083",
-    "http://localhost:8084",
-    "http://admin.localhost",
-    "http://portal.localhost",
-    "https://localhost:3000",
-    "https://localhost:8080",
-    "https://localhost:8081",
-    "https://localhost:8082",
-    "https://localhost:8083",
-    "https://localhost:8084",
-    "https://admin.localhost",
-    "https://portal.localhost",
-    "https://developer.localhost",
-    "https://api.developer.localhost",
+    'http://localhost:3000',
+    'http://localhost:8080',
+    'http://localhost:8081',
+    'http://localhost:8082',
+    'http://localhost:8083',
+    'http://localhost:8084',
+    'http://admin.localhost',
+    'http://portal.localhost',
+    'https://localhost:3000',
+    'https://localhost:8080',
+    'https://localhost:8081',
+    'https://localhost:8082',
+    'https://localhost:8083',
+    'https://localhost:8084',
+    'https://admin.localhost',
+    'https://portal.localhost',
+    'https://developer.localhost',
+    'https://api.developer.localhost',
 ]
 CORS_ALLOW_ALL_ORIGINS = get_bool('CORS_ALLOW_ALL_ORIGINS', False)
 
@@ -64,14 +64,14 @@ CORS_ALLOW_ALL_ORIGINS = get_bool('CORS_ALLOW_ALL_ORIGINS', False)
 # CSRF Configuration - dev overrides
 CSRF_COOKIE_SECURE = False
 CSRF_TRUSTED_ORIGINS = [
-    "http://localhost",
-    "http://*.localhost",
-    "http://admin.localhost",
-    "http://portal.localhost",
-    "https://localhost",
-    "https://*.localhost",
-    "https://admin.localhost",
-    "https://portal.localhost",
+    'http://localhost',
+    'http://*.localhost',
+    'http://admin.localhost',
+    'http://portal.localhost',
+    'https://localhost',
+    'https://*.localhost',
+    'https://admin.localhost',
+    'https://portal.localhost',
 ]
 
 
@@ -103,9 +103,9 @@ EMAIL_USE_SSL = False
 
 # Show development configuration summary
 if IS_DEVELOPMENT:
-    print("=" * 50)
-    print("RUNNING IN DEVELOPMENT MODE")
-    print(f"Database: {DATABASES['default']['HOST']}:{DATABASES['default']['PORT']}")
-    print(f"Cache: {CACHES['default']['BACKEND']}")
-    print(f"SQL Debug: {get_bool('SQL_DEBUG', False)}")
-    print("=" * 50)
+    print('=' * 50)
+    print('RUNNING IN DEVELOPMENT MODE')
+    print(f'Database: {DATABASES["default"]["HOST"]}:{DATABASES["default"]["PORT"]}')
+    print(f'Cache: {CACHES["default"]["BACKEND"]}')
+    print(f'SQL Debug: {get_bool("SQL_DEBUG", False)}')
+    print('=' * 50)

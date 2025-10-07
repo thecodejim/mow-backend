@@ -1,10 +1,13 @@
 from rest_framework.permissions import BasePermission
 
+
 class IsVolunteerRole(BasePermission):
-    message = "Volunteer role required."
+    message = 'Volunteer role required.'
+
     def has_permission(self, request, view):
         u = request.user
-        return bool(u and u.is_authenticated and getattr(u, "is_volunteer", False))
+        return bool(u and u.is_authenticated and getattr(u, 'is_volunteer', False))
+
 
 class IsVolunteerHost(BasePermission):
     def has_permission(self, request, view):

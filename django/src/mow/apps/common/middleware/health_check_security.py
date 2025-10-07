@@ -2,10 +2,9 @@ from django.conf import settings
 from django.http import HttpResponseForbidden
 import ipaddress
 
+
 class HealthCheckSecurityMiddleware:
-    DEFAULT_INTERNAL_NETWORKS = [
-        '127.0.0.1/32', '::1/128', '172.16.0.0/12'
-    ]
+    DEFAULT_INTERNAL_NETWORKS = ['127.0.0.1/32', '::1/128', '172.16.0.0/12']
     PROTECTED_PATHS = ['/health/', '/metrics', '/metrics/']
 
     def __init__(self, get_response):
@@ -19,12 +18,11 @@ class HealthCheckSecurityMiddleware:
                 token = request.headers.get('X-Health-Token', '')
                 expected = getattr(settings, 'HEALTH_CHECK_TOKEN', None)
                 if not (expected and token == expected):
-                    return HttpResponseForbidden("Access denied")
+                    return HttpResponseForbidden('Access denied')
         return self.get_response(request)
 
     def _compile_allowed_networks(self):
-        nets = [ipaddress.ip_network(n, strict=False)
-                for n in self.DEFAULT_INTERNAL_NETWORKS]
+        nets = [ipaddress.ip_network(n, strict=False) for n in self.DEFAULT_INTERNAL_NETWORKS]
         for n in getattr(settings, 'HEALTH_CHECK_ALLOWED_NETWORKS', []):
             nets.append(ipaddress.ip_network(n, strict=False))
         return nets

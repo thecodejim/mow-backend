@@ -21,10 +21,12 @@ INSTALLED_APPS += ['health_check.cache']
 
 
 # Database - prod overrides
-DATABASES["default"]["OPTIONS"].update({
-    "connect_timeout": 10,
-    "options": "-c statement_timeout=30000",  # 30s statement timeout
-})
+DATABASES['default']['OPTIONS'].update(
+    {
+        'connect_timeout': 10,
+        'options': '-c statement_timeout=30000',  # 30s statement timeout
+    }
+)
 
 
 # Cache - prod overrides
@@ -67,7 +69,7 @@ REST_FRAMEWORK['DEFAULT_RENDERER_CLASSES'] = [
 # Rate limiting
 REST_FRAMEWORK['DEFAULT_THROTTLE_RATES'] = {
     'anon': env('RATELIMIT_ANON_PROD', '60/hour'),
-    'user': env('RATELIMIT_USER_PROD', '1000/hour')
+    'user': env('RATELIMIT_USER_PROD', '1000/hour'),
 }
 
 
@@ -82,16 +84,16 @@ CSRF_USE_SESSIONS = False
 
 # Additional production security settings
 
-SECURE_REFERRER_POLICY = 'same-origin' # This should already be default be let's be explicit
-SECURE_CROSS_ORIGIN_OPENER_POLICY = 'same-origin' # This should already be default be let's be explicit
+SECURE_REFERRER_POLICY = 'same-origin'  # This should already be default be let's be explicit
+SECURE_CROSS_ORIGIN_OPENER_POLICY = 'same-origin'  # This should already be default be let's be explicit
 SECURE_SSL_REDIRECT = True
 
 # Warning: Setting these incorrectly can irreversibly (for some time) break your site.
 # Read the HTTP Strict Transport Security documentation first.
 # https://docs.djangoproject.com/en/5.2/ref/middleware/#http-strict-transport-security
 # TODO: enable these once we are sure https works correctly
-#SECURE_HSTS_SECONDS = get_int('SECURE_HSTS_SECONDS', 31536000)  # 1 year
-#SECURE_HSTS_INCLUDE_SUBDOMAINS = get_bool('SECURE_HSTS_INCLUDE_SUBDOMAINS', True)
+# SECURE_HSTS_SECONDS = get_int('SECURE_HSTS_SECONDS', 31536000)  # 1 year
+# SECURE_HSTS_INCLUDE_SUBDOMAINS = get_bool('SECURE_HSTS_INCLUDE_SUBDOMAINS', True)
 SECURE_HSTS_PRELOAD = get_bool('SECURE_HSTS_PRELOAD', False)
 
 SECURE_CONTENT_TYPE_NOSNIFF = True
@@ -105,7 +107,7 @@ SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 USE_X_FORWARDED_HOST = True
 
 # Clickjacking
-X_FRAME_OPTIONS = 'DENY' # This should already be default be let's be explicit
+X_FRAME_OPTIONS = 'DENY'  # This should already be default be let's be explicit
 
 
 # Logging - prod overrides
@@ -114,8 +116,8 @@ LOGGING['handlers']['console']['formatter'] = 'json'  # JSON logs for production
 
 # Show production configuration summary
 if IS_PRODUCTION:
-    print("=" * 50)
-    print("RUNNING IN PRODUCTION MODE")
-    print(f"Allowed hosts: {ALLOWED_HOSTS}")
-    print("Security headers enabled")
-    print("=" * 50)
+    print('=' * 50)
+    print('RUNNING IN PRODUCTION MODE')
+    print(f'Allowed hosts: {ALLOWED_HOSTS}')
+    print('Security headers enabled')
+    print('=' * 50)

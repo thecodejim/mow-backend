@@ -48,7 +48,7 @@ def hacksoft_proposed_exception_handler(exc: Exception, ctx: dict[str, Any]):
         # Our domain error → 400 with uniform shape
         if isinstance(exc, ApplicationError):
             return Response(
-                {"message": exc.message, "extra": exc.extra or {}},
+                {'message': exc.message, 'extra': exc.extra or {}},
                 status=400,
             )
         # Anything else remains unhandled → 500 (good: surfaces real bugs)
@@ -57,13 +57,13 @@ def hacksoft_proposed_exception_handler(exc: Exception, ctx: dict[str, Any]):
     # At this point DRF produced a response.
     # Normalize payload into {message, extra}
     # DRF exceptions expose `.detail` which may be str / list / dict
-    detail = getattr(exc, "detail", response.data)
+    detail = getattr(exc, 'detail', response.data)
 
     # Validation errors get a special shape with `fields`
     if isinstance(exc, exceptions.ValidationError):
         # detail might be a list/dict/str — pass through under extra.fields
         return Response(
-            {"message": "Validation error", "extra": {"fields": detail}},
+            {'message': 'Validation error', 'extra': {'fields': detail}},
             status=response.status_code,
             headers=response.headers,
         )
@@ -71,14 +71,14 @@ def hacksoft_proposed_exception_handler(exc: Exception, ctx: dict[str, Any]):
     # Throttling, NotFound, PermissionDenied, etc.
     # Prefer string message; otherwise include the raw detail.
     if isinstance(detail, (list, dict)):
-        message = "Error"
-        extra = {"detail": detail}
+        message = 'Error'
+        extra = {'detail': detail}
     else:
         message = str(detail)
         extra = {}
 
     return Response(
-        {"message": message, "extra": extra},
+        {'message': message, 'extra': extra},
         status=response.status_code,
         headers=response.headers,
     )
