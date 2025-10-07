@@ -49,6 +49,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     g++ \
     make \
     git \
+    # Required for django-extensions graph_models \
+    graphviz \
     && rm -rf /var/lib/apt/lists/*
 
 # Copy requirements first

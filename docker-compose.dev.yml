@@ -26,6 +26,7 @@ services:
       RUFF_CONFIG: /ruff/pyproject.toml
     volumes:
       - ./django/src:/app
+      - ./django/graph-models:/graph-models
       - ./pyproject.toml:/ruff/pyproject.toml:ro
       - ./django/test-data:/test-data
     command: ["/app/entrypoint.sh", "dev"]

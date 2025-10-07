@@ -19,4 +19,4 @@ ruff
 coverage[toml]
 
 # Visualization Tools
-graphviz  # For model graphs
+pydotplus

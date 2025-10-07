@@ -2,7 +2,7 @@
 
 coverage[toml]
 django-extensions
-graphviz
 pip-tools
 psycopg[binary,pool]
+pydotplus
 ruff

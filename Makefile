@@ -6,15 +6,7 @@ endif
 
 # TODO: test all commands
 
-# For trust caddy cert macos
-CADDY_CONT ?= mow-backend-caddy-1
-CA_PATH = /data/caddy/pki/authorities/local/root.crt
-CA_LOCAL = caddy-local-root.crt
-
-DOCKER_COMPOSE_DEV := docker compose -f docker-compose.base.yml -f docker-compose.dev.yml
-DOCKER_COMPOSE_PROD := docker compose -f docker-compose.base.yml -f docker-compose.prod.yml
-
-.PHONY: help dj_secret caddy-hash-password env prod-env build prod-build up up-detach restart rebuild ps logs down stop kill clean caddy-mac-trust dj-test-health-internal dj-test-health-external dj-test-health-denied dj-shell dj-load-test-data dj-test dj-coverage dj-coverage-html dj-coverage-annotate dj-ci-test dj-makemigrations dj-migrate dj-createsuperuser dj-collectstatic dj-flush dj-openapi dj-lint dj-lint-fix dj-lint-unsafe dj-lint-diff dj-format dj-format-check dj-imports dj-ruff-version mk-build
+.PHONY: help
 
 help: ## Show this help message
 	@echo 'Usage: make [command]'
@@ -22,6 +14,13 @@ help: ## Show this help message
 	@echo 'Available commands:'
 	@grep -hE '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
 	| awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-30s\033[0m %s\n", $$1, $$2}'
+
+# environment
+
+DOCKER_COMPOSE_DEV := docker compose -f docker-compose.base.yml -f docker-compose.dev.yml
+DOCKER_COMPOSE_PROD := docker compose -f docker-compose.base.yml -f docker-compose.prod.yml
+
+.PHONY: dj_secret caddy-hash-password env prod-env
 
 dj-secret: ## Generate a new 50 char django secret key using the container's python
 	$(DOCKER_COMPOSE_DEV) exec django python generate_django_secret_key.py
@@ -44,6 +43,10 @@ prod-env: ## Copy env.prod.example → .env and edit. Warning: will overwrite an
 	else \
 		echo "Aborted."; \
 	fi
+
+# docker
+
+.PHONY: build prod-build up up-detach restart rebuild ps logs down stop kill clean
 
 build: ## Build development containers
 	$(DOCKER_COMPOSE_DEV) build
@@ -80,10 +83,29 @@ kill: ## Kill containers immediately (dev only)
 clean: ## Clean up volumes (dev only) Warning: deletes stored container data permanently!
 	$(DOCKER_COMPOSE_DEV) down -v
 
+prune-orphans: ## Remove docker orphan containers left over from old compose services
+	@echo "🧹 Removing Docker orphan containers..."
+	$(DOCKER_COMPOSE_DEV) down --remove-orphans
+
+# caddy
+
+# For trust caddy cert macos
+CADDY_CONT ?= mow-backend-caddy-1
+CA_PATH = /data/caddy/pki/authorities/local/root.crt
+CA_LOCAL = caddy-local-root.crt
+
+.PHONY: caddy-mac-trust
+
 caddy-mac-trust: ## Copy caddy root cert into macos keychain (mac only)
 	@docker cp $(CADDY_CONT):$(CA_PATH) $(CA_LOCAL)
 	@sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain $(CA_LOCAL)
 	@echo "✅ Trusted Caddy local CA on macOS"
+
+# django
+
+.PHONY: dj-test-health-internal dj-test-health-external dj-test-health-denied dj-shell dj-load-test-data dj-test \
+        dj-coverage dj-coverage-html dj-coverage-annotate dj-ci-test dj-makemigrations dj-migrate dj-createsuperuser \
+        dj-collectstatic dj-flush dj-openapi
 
 dj-print-env: ## Prints the environment variables for a running django container (dev only)
 	$(DOCKER_COMPOSE_DEV) exec django env
@@ -155,7 +177,9 @@ dj-openapi: ## Generate OpenAPI specs (admin & volunteer) into ./api/
 		-e DJANGO_SETTINGS_MODULE=mow.settings.dev \
 		django python manage.py generate_openapi
 
-# --- Ruff (scoped to /app) ---------------------------------------------------
+# django ruff (scoped to /app)
+
+.PHONY: dj-lint dj-lint-fix dj-lint-unsafe dj-lint-diff dj-format dj-format-check dj-imports dj-ruff-version
 
 dj-lint: ## Lint the django code (ruff) (dev only)
 	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --workdir /app \
@@ -185,6 +209,130 @@ dj-imports: ## Only sort/clean imports (isort-in-ruff) (dev only)
 
 dj-ruff-version: ## Print Ruff version inside the django container
 	$(DOCKER_COMPOSE_DEV) run --rm --no-deps django ruff --version
+
+# django-extensions
+
+# Defaults you can override: e.g. `make dj-ext-runserver-plus HOST=0.0.0.0 PORT=8001`
+HOST ?= 0.0.0.0
+PORT ?= 8000
+CERT_FILE ?=  # e.g. certs/dev.pem (optional)
+
+.PHONY: dj-ext-shell-plus dj-ext-runserver-plus dj-ext-show-urls dj-ext-show-host-urls \
+        dj-ext-sqldiff dj-ext-reset-db dj-ext-export-emails dj-ext-create-command dj-ext-show-template-tags \
+        dj-ext-sync-s3 dj-ext-notes dj-ext-validate-templates dj-ext-print-settings
+
+dj-ext-shell-plus: ## Open enhanced Django shell (shell_plus) (dev only) [exec]
+	$(DOCKER_COMPOSE_DEV) exec django python manage.py shell_plus
+
+dj-ext-runserver-plus: ## Run Werkzeug dev server with debugger/HTTPS (runserver_plus) (dev only) [exec]
+	@if [ -n "$(CERT_FILE)" ]; then \
+		$(DOCKER_COMPOSE_DEV) exec django python manage.py runserver_plus $(HOST):$(PORT) --cert-file $(CERT_FILE); \
+	else \
+		$(DOCKER_COMPOSE_DEV) exec django python manage.py runserver_plus $(HOST):$(PORT); \
+	fi
+
+dj-ext-show-urls: ## List all URL patterns (show_urls) (one-off) [run]
+	$(DOCKER_COMPOSE_DEV) run --rm --no-deps django python manage.py show_urls
+
+dj-ext-show-host-urls: ## List URLs for all hosts defined in PORTAL_HOSTS (one-off)
+	$(DOCKER_COMPOSE_DEV) run --rm --no-deps django \
+		python manage.py show_host_urls
+
+dj-ext-sqldiff: ## Compare models vs DB schema (sqldiff) (one-off; starts DB) [run]
+	$(DOCKER_COMPOSE_DEV) up -d postgres
+	$(DOCKER_COMPOSE_DEV) run --rm django python manage.py sqldiff
+
+dj-ext-reset-db: ## Drop & recreate DB (reset_db) — DANGEROUS in dev (one-off; starts DB) [run]
+	@read -p "This will DROP and recreate the dev database. Continue? [y/N] " ans; \
+	if [ "$$ans" = "y" ] || [ "$$ans" = "Y" ]; then \
+		$(DOCKER_COMPOSE_DEV) up -d postgres && \
+		$(DOCKER_COMPOSE_DEV) run --rm django python manage.py reset_db --noinput; \
+	else \
+		echo "Aborted."; \
+	fi
+
+dj-ext-export-emails: ## Export user emails (export_emails) (one-off; starts DB) [run]
+	$(DOCKER_COMPOSE_DEV) up -d postgres
+	$(DOCKER_COMPOSE_DEV) run --rm django python manage.py export_emails
+
+# Usage: make dj-ext-create-command NAME=my_command
+NAME ?=
+dj-ext-create-command: ## Scaffold a custom management command (create_command) (one-off) [run]
+	@if [ -z "$(NAME)" ]; then \
+		echo "Please provide NAME=<command_name>"; exit 2; \
+	fi
+	$(DOCKER_COMPOSE_DEV) run --rm --no-deps django python manage.py create_command $(NAME)
+
+dj-ext-show-template-tags: ## List available template tags/filters (one-off) [run]
+	$(DOCKER_COMPOSE_DEV) run --rm --no-deps django python manage.py show_template_tags
+
+dj-ext-sync-s3: ## Sync static/media to S3 (sync_s3) (one-off) [run]
+	$(DOCKER_COMPOSE_DEV) run --rm --no-deps django python manage.py sync_s3
+
+dj-ext-notes: ## Show TODO/FIXME/XXX comments in repo (notes) (one-off) [run]
+	$(DOCKER_COMPOSE_DEV) run --rm --no-deps django python manage.py notes
+
+dj-ext-validate-templates: ## Check templates for syntax/missing vars (one-off) [run]
+	$(DOCKER_COMPOSE_DEV) run --rm --no-deps django python manage.py validate_templates
+
+dj-ext-print-settings: ## Print effective Django settings (one-off) [run]
+	$(DOCKER_COMPOSE_DEV) run --rm --no-deps django python manage.py print_settings
+
+# --- django-extensions: graph_models → ../graph-models -----------------------
+# Usage:
+#   make dj-ext-graph-models-dot                   # all apps → ../graph-models/django_models.dot
+#   make dj-ext-graph-models-json APP=accounts     # one app  → ../graph-models/django_models.json
+#   make dj-ext-graph-models-png BASENAME=admin    # all apps → ../graph-models/admin.png
+#
+# Notes:
+# - OUTDIR is *relative to /app in the container*. "../graph-models" means parent of your django src.
+# - Requires: pydotplus (python) + graphviz (OS; for PNG).
+
+APP ?=
+OUTDIR ?= ../graph-models
+BASENAME ?= django_models
+
+DOT := $(OUTDIR)/$(BASENAME).dot
+JSON := $(OUTDIR)/$(BASENAME).json
+PNG := $(OUTDIR)/$(BASENAME).png
+
+.PHONY: dj-ext-graph-models-dot dj-ext-graph-models-json dj-ext-graph-models-png
+
+dj-ext-graph-models-dot: ## DOT text graph to ../graph-models (one-off)
+	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --entrypoint "" -w /app django \
+		sh -c 'mkdir -p "$(OUTDIR)"; \
+		if [ -z "$(APP)" ]; then \
+			python manage.py graph_models --all-applications --group-models --pydot -o "$(DOT)"; \
+		else \
+			python manage.py graph_models "$(APP)" --pydot -o "$(DOT)"; \
+		fi; \
+		echo "📄 Wrote $(DOT)"'
+
+dj-ext-graph-models-json: ## JSON model graph to ../graph-models (one-off)
+	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --entrypoint "" -w /app django \
+		sh -c 'mkdir -p "$(OUTDIR)"; \
+		if [ -z "$(APP)" ]; then \
+			python manage.py graph_models --all-applications --group-models --json -o "$(JSON)"; \
+		else \
+			python manage.py graph_models "$(APP)" --json -o "$(JSON)"; \
+		fi; \
+		echo "📄 Wrote $(JSON)"'
+
+dj-ext-graph-models-png: ## PNG via Graphviz `dot` to ../graph-models (one-off)
+	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --entrypoint "" -w /app django \
+		sh -c 'mkdir -p "$(OUTDIR)"; \
+		TMP=$$(mktemp /tmp/graph.XXXXXX.dot); \
+		if [ -z "$(APP)" ]; then \
+			python manage.py graph_models --all-applications --group-models --pydot -o "$$TMP"; \
+		else \
+			python manage.py graph_models "$(APP)" --pydot -o "$$TMP"; \
+		fi; \
+		dot -Tpng "$$TMP" -o "$(PNG)"; \
+		echo "🖼️  Wrote $(PNG)"'
+
+# mk-docs
+
+.PHONY: mk-build
 
 mk-build: ## Trigger a manual mkdocs build
 	curl -sS -X POST -H "Authorization: Bearer ${DOCS_BUILD_TOKEN}" http://localhost:8001/build
