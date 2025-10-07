@@ -337,3 +337,26 @@ dj-ext-graph-models-png: ## PNG via Graphviz `dot` to ../graph-models (one-off)
 
 mk-build: ## Trigger a manual mkdocs build
 	curl -sS -X POST -H "Authorization: Bearer ${DOCS_BUILD_TOKEN}" http://localhost:8001/build
+
+# open all sites
+
+.PHONY: open-all
+
+SITES = \
+	http://localhost \
+	http://portal.localhost \
+	http://admin.localhost \
+	http://developer.localhost \
+	http://api.developer.localhost \
+	http://grafana.localhost \
+	http://prometheus.localhost \
+	http://localhost:5050 \
+	http://localhost:8025 \
+	http://admin.localhost/dj-admin
+
+open-all: ## Open all local dev endpoints in Safari (macOS only)
+	@echo "🌐 Opening local endpoints in Safari..."
+	@for site in $(SITES); do \
+		echo "→ $$site"; \
+		open -a "Safari" "$$site"; \
+	done
