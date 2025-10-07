@@ -158,25 +158,30 @@ dj-openapi: ## Generate OpenAPI specs (admin & volunteer) into ./api/
 # --- Ruff (scoped to /app) ---------------------------------------------------
 
 dj-lint: ## Lint the django code (ruff) (dev only)
-	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --workdir /app django ruff check /app
+	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --workdir /app \
+		django ruff check /app --config /ruff/pyproject.toml
 
 dj-lint-fix: ## Lint + safe autofix (ruff) (dev only)
-	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --workdir /app django ruff check /app --fix
+	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --workdir /app django ruff check /app --fix --config /ruff/pyproject.toml
 
 dj-lint-unsafe: ## Lint + include unsafe/semantic fixes (ruff) (dev only)
-	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --workdir /app django ruff check /app --fix --unsafe-fixes
+	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --workdir /app django ruff check /app --fix --unsafe-fixes \
+		--config /ruff/pyproject.toml
 
 dj-lint-diff: ## Show lint diff without changing files (ruff) (CI-friendly)
-	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --workdir /app django ruff check /app --diff
+	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --workdir /app django ruff check /app --diff --config /ruff/pyproject.toml
 
 dj-format: ## Format the django code (ruff) (dev only)
-	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --workdir /app django ruff format /app
+	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --workdir /app \
+		django ruff format /app --config /ruff/pyproject.toml
 
 dj-format-check: ## Check formatting without changing files (CI-friendly)
-	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --workdir /app django ruff format /app --check
+	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --workdir /app \
+		django ruff format /app --check --config /ruff/pyproject.toml
 
 dj-imports: ## Only sort/clean imports (isort-in-ruff) (dev only)
-	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --workdir /app django ruff check /app --select I --fix
+	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --workdir /app django ruff check /app --select I --fix \
+		--config /ruff/pyproject.toml
 
 dj-ruff-version: ## Print Ruff version inside the django container
 	$(DOCKER_COMPOSE_DEV) run --rm --no-deps django ruff --version
