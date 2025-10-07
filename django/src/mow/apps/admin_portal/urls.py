@@ -7,6 +7,7 @@ urlpatterns = [
     path('login/', views.login_view, name='login'),
     path('logout/', views.logout_view, name='logout'),
     path('dj-admin/', admin.site.urls),
+    path('reports/', include('mow.apps.admin_portal.reports.urls')),
     path(
         'api/v1/',
         include(('mow.apps.admin_portal.api.v1.urls', 'admin_portal_api_v1'), namespace='admin_portal_api_v1'),
