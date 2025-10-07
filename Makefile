@@ -331,6 +331,67 @@ dj-ext-graph-models-png: ## PNG via Graphviz `dot` to ../graph-models (one-off)
 		dot -Tpng "$$TMP" -o "$(PNG)"; \
 		echo "🖼️  Wrote $(PNG)"'
 
+# dependencies (pip / pip-tools)
+
+.PHONY: deps-help deps-where deps-compile-base deps-compile-dev deps-compile-prod deps-compile-all \
+        deps-update-all deps-upgrade deps-sync-dev deps-sync-prod deps-outdated deps-check \
+        deps-add deps-remove
+
+# Small helper to run the tool
+define DJ_RUN_NO_DEPS
+	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --entrypoint "" -w /app django
+endef
+
+deps-help: ## Show helper usage for dependency commands
+	@$(DJ_RUN_NO_DEPS) python /tools/piptools_helper.py -h
+
+deps-where: ## Show important paths used by the helper
+	$(DJ_RUN_NO_DEPS) python /tools/piptools_helper.py where
+
+deps-compile-base: ## Compile base.in → base.txt (pin)
+	$(DJ_RUN_NO_DEPS) python /tools/piptools_helper.py compile base
+
+deps-compile-dev: ## Compile dev.in → dev.txt (pin)
+	$(DJ_RUN_NO_DEPS) python /tools/piptools_helper.py compile dev
+
+deps-compile-prod: ## Compile prod.in → prod.txt (pin)
+	$(DJ_RUN_NO_DEPS) python /tools/piptools_helper.py compile prod
+
+deps-compile-all: ## Compile all: base/dev/prod (pin)
+	$(DJ_RUN_NO_DEPS) python /tools/piptools_helper.py compile --all
+
+deps-update-all: ## Upgrade everything to latest and re-pin (base/dev/prod)
+	$(DJ_RUN_NO_DEPS) python /tools/piptools_helper.py compile --all --upgrade
+
+# Usage: make deps-upgrade PKG="Django requests"
+PKG ?=
+deps-upgrade: ## Upgrade one or more packages across base/dev/prod, then re-pin (--upgrade-package)
+	@if [ -z "$(PKG)" ]; then echo "Provide PKG=\"pkg1 pkg2 ...\""; exit 2; fi
+	$(DJ_RUN_NO_DEPS) python /tools/piptools_helper.py compile --all --upgrade-package $(PKG)
+
+deps-sync-dev: ## Pip-sync to dev.txt exactly
+	$(DJ_RUN_NO_DEPS) python /tools/piptools_helper.py sync dev
+
+deps-sync-prod: ## Pip-sync to prod.txt exactly
+	$(DJ_RUN_NO_DEPS) python /tools/piptools_helper.py sync prod
+
+deps-outdated: ## Show outdated packages (in the container's current env)
+	$(DJ_RUN_NO_DEPS) python /tools/piptools_helper.py outdated
+
+deps-check: ## Run 'pip check' for dependency conflicts
+	$(DJ_RUN_NO_DEPS) python /tools/piptools_helper.py check
+
+# Usage: make deps-add FILE=dev.in PKG="django-debug-toolbar"
+FILE ?=
+deps-add: ## Append a package to an .in file (does NOT compile automatically)
+	@if [ -z "$(FILE)" ] || [ -z "$(PKG)" ]; then echo "Usage: make deps-add FILE=dev.in PKG=packagename[extras]"; exit 2; fi
+	$(DJ_RUN_NO_DEPS) python /tools/piptools_helper.py add --file $(FILE) --package $(PKG)
+
+# Usage: make deps-remove FILE=dev.in PKG="django-debug-toolbar"
+deps-remove: ## Remove a package line from an .in file (does NOT compile automatically)
+	@if [ -z "$(FILE)" ] || [ -z "$(PKG)" ]; then echo "Usage: make deps-remove FILE=dev.in PKG=packagename"; exit 2; fi
+	$(DJ_RUN_NO_DEPS) python /tools/piptools_helper.py remove --file $(FILE) --package $(PKG)
+
 # mk-docs
 
 .PHONY: mk-build

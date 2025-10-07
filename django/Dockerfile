@@ -45,6 +45,8 @@ FROM base AS development
 # Install additional dev dependencies
 RUN apt-get update && apt-get install -y --no-install-recommends \
     postgresql-client \
+    libpq-dev \
+    pkg-config \
     gcc \
     g++ \
     make \
@@ -53,7 +55,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     graphviz \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy requirements first
+COPY --chown=appuser:appuser ./piptools_helper.py /tools/piptools_helper.py
 COPY --chown=appuser:appuser ./src/requirements /app/requirements
 
 # Install development dependencies
@@ -78,7 +80,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy requirements first
+COPY --chown=appuser:appuser ./piptools_helper.py /tools/piptools_helper.py
 COPY --chown=appuser:appuser ./src/requirements /app/requirements
 
 # Install development dependencies
