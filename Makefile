@@ -278,7 +278,8 @@ dj-ext-validate-templates: ## Check templates for syntax/missing vars (one-off) 
 dj-ext-print-settings: ## Print effective Django settings (one-off) [run]
 	$(DOCKER_COMPOSE_DEV) run --rm --no-deps django python manage.py print_settings
 
-# --- django-extensions: graph_models → ../graph-models -----------------------
+# django-extensions: graph_models → ../graph-models
+
 # Usage:
 #   make dj-ext-graph-models-dot                   # all apps → ../graph-models/django_models.dot
 #   make dj-ext-graph-models-json APP=accounts     # one app  → ../graph-models/django_models.json
