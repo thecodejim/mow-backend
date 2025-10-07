@@ -8,12 +8,12 @@ from opentelemetry import baggage, metrics, trace
 from opentelemetry.trace import Span, Status, StatusCode
 
 
-def get_tracer(name: str = "mow") -> trace.Tracer:
+def get_tracer(name: str = 'mow') -> trace.Tracer:
     """Use the global OTEL tracer (auto-instrumentation provides the provider)."""
     return trace.get_tracer(name)
 
 
-def get_meter(name: str = "mow") -> metrics.Meter:
+def get_meter(name: str = 'mow') -> metrics.Meter:
     """Use the global OTEL meter."""
     return metrics.get_meter(name)
 
@@ -23,7 +23,7 @@ def span(
     name: str,
     *,
     attributes: Optional[Dict[str, Any]] = None,
-    tracer_name: str = "mow",
+    tracer_name: str = 'mow',
 ):
     """Start a span with safe defaults."""
     with get_tracer(tracer_name).start_as_current_span(name, attributes=attributes or {}) as s:
@@ -51,26 +51,26 @@ def record_error(exc: Exception, description: Optional[str] = None, span_obj: Op
         pass
 
 
-def set_attrs(attrs: Dict[str, Any], *, prefix: str = "") -> None:
+def set_attrs(attrs: Dict[str, Any], *, prefix: str = '') -> None:
     """Set multiple attributes on the current span; values are stringified if needed."""
     s = trace.get_current_span()
     if not s or not attrs:
         return
     for k, v in attrs.items():
         try:
-            s.set_attribute(f"{prefix}{k}" if prefix else k, v if isinstance(v, (str, bool, int, float)) else str(v))
+            s.set_attribute(f'{prefix}{k}' if prefix else k, v if isinstance(v, (str, bool, int, float)) else str(v))
         except Exception:
             pass
 
 
-def apply_baggage_to_span(prefix: str = "baggage.") -> None:
+def apply_baggage_to_span(prefix: str = 'baggage.') -> None:
     """Copy current baggage items onto the span as attributes."""
     s = trace.get_current_span()
     if not s:
         return
     try:
         for k, v in (baggage.get_all() or {}).items():
-            s.set_attribute(f"{prefix}{k}", str(v))
+            s.set_attribute(f'{prefix}{k}', str(v))
     except Exception:
         pass
 
@@ -94,12 +94,12 @@ def record_latency(histogram, *, attributes: Optional[Dict[str, Any]] = None):
 
 
 __all__ = [
-    "get_tracer",
-    "get_meter",
-    "span",
-    "set_status_ok",
-    "record_error",
-    "set_attrs",
-    "apply_baggage_to_span",
-    "record_latency",
+    'get_tracer',
+    'get_meter',
+    'span',
+    'set_status_ok',
+    'record_error',
+    'set_attrs',
+    'apply_baggage_to_span',
+    'record_latency',
 ]

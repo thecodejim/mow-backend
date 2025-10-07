@@ -82,9 +82,9 @@ AUTH_USER_MODEL = 'accounts.User'
 ROOT_URLCONF = 'mow.urls'
 
 
-LOGIN_URL = "/login/"
-LOGOUT_REDIRECT_URL = "/login/"
-LOGIN_REDIRECT_URL = "/"
+LOGIN_URL = '/login/'
+LOGOUT_REDIRECT_URL = '/login/'
+LOGIN_REDIRECT_URL = '/'
 
 
 TEMPLATES = [
@@ -110,22 +110,22 @@ WSGI_APPLICATION = 'mow.wsgi.application'
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases
 
 DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.postgresql",
-        "NAME": appenv.env('POSTGRES_DB'),
-        "USER": appenv.env('POSTGRES_USER'),
-        "PASSWORD": appenv.env('POSTGRES_PASSWORD'),
-        "HOST": appenv.env('POSTGRES_HOST'),
-        "PORT": appenv.env('POSTGRES_PORT'),
+    'default': {
+        'ENGINE': 'django.db.backends.postgresql',
+        'NAME': appenv.env('POSTGRES_DB'),
+        'USER': appenv.env('POSTGRES_USER'),
+        'PASSWORD': appenv.env('POSTGRES_PASSWORD'),
+        'HOST': appenv.env('POSTGRES_HOST'),
+        'PORT': appenv.env('POSTGRES_PORT'),
         # "CONN_MAX_AGE": 0, # required for pooling - may not be - seems to work - TODO: test
-        "OPTIONS": {
-            "application_name": "django",
-            "sslmode": "disable", # ok to not use TLS in single container environment
-            "pool": {
-                "min_size": 2,
-                "max_size": 20,
-                "timeout": 30,
-            }
+        'OPTIONS': {
+            'application_name': 'django',
+            'sslmode': 'disable',  # ok to not use TLS in single container environment
+            'pool': {
+                'min_size': 2,
+                'max_size': 20,
+                'timeout': 30,
+            },
         },
     }
 }
@@ -143,7 +143,7 @@ CACHES = {
 
 
 # Session - base
-SESSION_ENGINE = "django.contrib.sessions.backends.db"
+SESSION_ENGINE = 'django.contrib.sessions.backends.db'
 
 
 # Password validation - base
@@ -220,7 +220,7 @@ REST_FRAMEWORK = {
     'DEFAULT_THROTTLE_CLASSES': [
         'rest_framework.throttling.ScopedRateThrottle',
         'rest_framework.throttling.AnonRateThrottle',
-        'rest_framework.throttling.UserRateThrottle'
+        'rest_framework.throttling.UserRateThrottle',
     ],
     'DEFAULT_THROTTLE_RATES': {
         'anon': '100/hour',
@@ -240,11 +240,9 @@ SIMPLE_JWT = {
     'ROTATE_REFRESH_TOKENS': False,
     'BLACKLIST_AFTER_ROTATION': False,
     'UPDATE_LAST_LOGIN': True,
-    
     'ALGORITHM': 'HS256',
     'SIGNING_KEY': appenv.JWT_SIGNING_KEY,
     'VERIFYING_KEY': None,
-    
     'AUTH_HEADER_TYPES': ('Bearer',),
     'AUTH_HEADER_NAME': 'HTTP_AUTHORIZATION',
     'USER_ID_FIELD': 'id',
@@ -265,9 +263,7 @@ SPECTACULAR_SETTINGS = {
     # 'SERVE_INCLUDE_SCHEMA': False,
     # 'COMPONENT_SPLIT_REQUEST': True,
     'SECURITY': [{'BearerAuth': []}],
-    'SECURITY_SCHEMES': {
-        'BearerAuth': {'type': 'http', 'scheme': 'bearer', 'bearerFormat': 'JWT'}
-    },
+    'SECURITY_SCHEMES': {'BearerAuth': {'type': 'http', 'scheme': 'bearer', 'bearerFormat': 'JWT'}},
 }
 
 
@@ -286,8 +282,8 @@ LOGGING = {
             'format': '%(levelname)s %(asctime)s %(module)s %(process)d %(thread)d %(message)s',
             'rename_fields': {
                 'levelname': 'level',
-            }
-        }
+            },
+        },
     },
     'handlers': {
         'console': {

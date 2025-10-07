@@ -14,41 +14,38 @@ class UserFilter(django_filters.FilterSet):
     """
 
     # Concrete field filters
-    id = django_filters.NumberFilter(field_name="id", lookup_expr="exact")
-    username = django_filters.CharFilter(field_name="username", lookup_expr="iexact")
-    email = django_filters.CharFilter(field_name="email", lookup_expr="iexact")
-    role = django_filters.CharFilter(field_name="role", lookup_expr="iexact")
+    id = django_filters.NumberFilter(field_name='id', lookup_expr='exact')
+    username = django_filters.CharFilter(field_name='username', lookup_expr='iexact')
+    email = django_filters.CharFilter(field_name='email', lookup_expr='iexact')
+    role = django_filters.CharFilter(field_name='role', lookup_expr='iexact')
 
     # Global search across a few text fields
-    search = django_filters.CharFilter(method="filter_search")
+    search = django_filters.CharFilter(method='filter_search')
 
     # Ordering via ?ordering=
     # e.g. ?ordering=username or ?ordering=-email
     ordering = django_filters.OrderingFilter(
         fields=(
-            ("username", "username"),
-            ("email", "email"),
-            ("id", "id"),
+            ('username', 'username'),
+            ('email', 'email'),
+            ('id', 'id'),
         ),
         field_labels={
-            "username": "Username",
-            "email": "Email",
-            "id": "ID",
+            'username': 'Username',
+            'email': 'Email',
+            'id': 'ID',
         },
     )
 
     class Meta:
         model = User
         # These names must match the defined filters above (not required, but explicit)
-        fields = ("id", "username", "email", "role", "search", "ordering")
+        fields = ('id', 'username', 'email', 'role', 'search', 'ordering')
 
     def filter_search(self, queryset: QuerySet, name: str, value: str) -> QuerySet:
         if not value:
             return queryset
-        expr = (
-            Q(username__icontains=value) |
-            Q(email__icontains=value)
-        )
+        expr = Q(username__icontains=value) | Q(email__icontains=value)
         return queryset.filter(expr)
 
 
