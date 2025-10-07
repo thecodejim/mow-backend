@@ -1,7 +1,6 @@
 from .base import *
 from mow.env import (
     IS_DEVELOPMENT,
-    IS_TESTING,
     get_bool,
 )
 
