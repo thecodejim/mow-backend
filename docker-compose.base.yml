@@ -111,6 +111,7 @@ services:
       AWS_VPC_CIDR: ${AWS_VPC_CIDR}
       AWS_ALB_SECURITY_GROUP_CIDR: ${AWS_ALB_SECURITY_GROUP_CIDR}
       AWS_NAT_GATEWAY_IPS: ${AWS_NAT_GATEWAY_IPS}
+      GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY}
     depends_on:
       postgres:
         condition: service_healthy

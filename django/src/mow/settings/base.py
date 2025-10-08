@@ -56,6 +56,7 @@ LOCAL_APPS = [
     'mow.apps.common',
     'mow.apps.volunteer_portal',
     'mow.apps.admin_portal',
+    'mow.apps.admin_portal.routes.apps.RoutesConfig',
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
