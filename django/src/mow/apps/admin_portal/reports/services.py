@@ -1,6 +1,6 @@
 from io import BytesIO
 
-from weasyprint import HTML, CSS
+from weasyprint import HTML
 from django.template.loader import render_to_string
 
 from mow.apps.accounts.models import User
