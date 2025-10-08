@@ -56,7 +56,6 @@ LOCAL_APPS = [
     'mow.apps.common',
     'mow.apps.volunteer_portal',
     'mow.apps.admin_portal',
-    'mow.apps.admin_portal.reports'
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
