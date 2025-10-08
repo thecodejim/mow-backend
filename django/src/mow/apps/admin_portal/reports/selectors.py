@@ -6,11 +6,7 @@ from mow.apps.accounts.models import User
 from mow.apps.accounts.selectors import user_list as accounts_user_list
 
 
-def user_report_list(
-        *,
-        filters: Optional[Dict[str, Any]] = None,
-        role: Optional[str] = None
-) -> QuerySet[User]:
+def user_report_list(*, filters: Optional[Dict[str, Any]] = None, role: Optional[str] = None) -> QuerySet[User]:
     """
     Selector for retrieving users for reporting purposes.
 

@@ -12,9 +12,7 @@ def user_report_generate_pdf(*, users: list[User]) -> BytesIO:
 
     Returns a BytesIO object containing the PDF data.
     """
-    html_content = render_to_string('admin_portal/reports/user_report_pdf.html', {
-        'users': users
-    })
+    html_content = render_to_string('admin_portal/reports/user_report_pdf.html', {'users': users})
 
     pdf_file = BytesIO()
     HTML(string=html_content).write_pdf(pdf_file)
