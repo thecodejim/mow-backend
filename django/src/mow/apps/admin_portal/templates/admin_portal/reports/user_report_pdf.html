@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Users Report</title>
+    <style>
+      @page {
+        size: A4;
+        margin: 2cm;
+      }
+      body {
+        font-family: -apple-system, system-ui, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        color: #111827;
+        font-size: 10pt;
+      }
+      h1 {
+        font-size: 18pt;
+        margin: 0 0 0.5em 0;
+        color: #2563eb;
+      }
+      .header {
+        margin-bottom: 2em;
+        border-bottom: 2px solid #e5e7eb;
+        padding-bottom: 1em;
+      }
+      .meta {
+        color: #6b7280;
+        font-size: 9pt;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 1em;
+      }
+      th {
+        background: #f9fafb;
+        padding: 8px;
+        text-align: left;
+        font-weight: 600;
+        border-bottom: 2px solid #e5e7eb;
+        color: #6b7280;
+        font-size: 9pt;
+      }
+      td {
+        padding: 8px;
+        border-bottom: 1px solid #e5e7eb;
+      }
+      tr:last-child td {
+        border-bottom: none;
+      }
+      .role-badge {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 12px;
+        font-size: 8pt;
+        font-weight: 500;
+      }
+      .role-admin {
+        background: #fef3c7;
+        color: #92400e;
+      }
+      .role-volunteer {
+        background: #d1fae5;
+        color: #065f46;
+      }
+      .role-unknown {
+        background: #f3f4f6;
+        color: #6b7280;
+      }
+      .footer {
+        margin-top: 2em;
+        padding-top: 1em;
+        border-top: 1px solid #e5e7eb;
+        text-align: center;
+        color: #6b7280;
+        font-size: 8pt;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="header">
+      <h1>Users Report</h1>
+      <div class="meta">
+        Generated on {{ "now"|date:"F j, Y g:i A" }} | Total Users: {{ users|length }}
+      </div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 10%;">ID</th>
+          <th style="width: 30%;">Username</th>
+          <th style="width: 40%;">Email</th>
+          <th style="width: 20%;">Role</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for user in users %}
+          <tr>
+            <td>{{ user.id }}</td>
+            <td>{{ user.username }}</td>
+            <td>{{ user.email|default:"—" }}</td>
+            <td>
+              {% if user.is_admin_user %}
+                <span class="role-badge role-admin">Admin</span>
+              {% elif user.is_volunteer %}
+                <span class="role-badge role-volunteer">Volunteer</span>
+              {% else %}
+                <span class="role-badge role-unknown">Unknown</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <div class="footer">
+      Admin Portal - Confidential
+    </div>
+  </body>
+</html>
