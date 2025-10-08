@@ -421,3 +421,20 @@ open-all: ## Open all local dev endpoints in Safari (macOS only)
 		echo "→ $$site"; \
 		open -a "Safari" "$$site"; \
 	done
+
+# file tree - useful for llm context
+
+.PHONY: tree tree-open
+
+# Use bash for array handling in recipes
+SHELL := /bin/bash
+
+TREE_DIR ?= .
+TREE_OUT ?= mow_backend_file_tree.txt
+IGNORE   ?= .git .DS_Store collected-static   # space-separated patterns
+
+tree: ## Generate a file tree to $(TREE_OUT), e.g. make tree TREE_OUT=$HOME/Downloads/mow_backend_file_tree.txt
+	@DIR="$(TREE_DIR)"; OUT="$(TREE_OUT)"; cmd="find \"$$DIR\""; for pattern in $(IGNORE); do case "$$pattern" in */) cmd="$$cmd -path '*/$${pattern%/}' -prune -o";; .*) cmd="$$cmd -name '$$pattern' -prune -o";; *) cmd="$$cmd -name '*$$pattern*' -prune -o";; esac; done; cmd="$$cmd -type f -print -o -type d -print"; eval "$$cmd" | sort | sed -e 's;[^/]*/;|   ;g;s;|   \([^|]\);+--- \1;' > "$$OUT"; echo "📄 Wrote $$OUT"
+
+tree-open: tree ## Generate and open the tree file, e.g. 'make tree-open' will write to ./mow_backend_file_tree.txt
+	@open "$(TREE_OUT)" 2>/dev/null || xdg-open "$(TREE_OUT)" 2>/dev/null || true
