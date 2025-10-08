@@ -5,7 +5,7 @@ from django.http import HttpResponse
 
 from mow.apps.accounts.models import User
 from mow.apps.common.decorators import role_required
-from mow.apps.accounts.selectors import user_list
+from mow.apps.admin_portal.reports.selectors import user_report_list
 from mow.apps.admin_portal.reports.services import user_report_generate_pdf
 
 
@@ -22,7 +22,7 @@ def reports_list(request):
 @require_http_methods(['GET'])
 def user_report(request):
     """Display the user report."""
-    users = user_list().order_by('username')
+    users = user_report_list()
     context = {'users': users}
     return render(request, 'admin_portal/reports/user_report.html', context)
 
@@ -32,7 +32,7 @@ def user_report(request):
 @require_http_methods(['GET'])
 def user_report_pdf(request):
     """Generate and download PDF of user report."""
-    users = list(user_list().order_by('username'))
+    users = list(user_report_list())
 
     pdf_file = user_report_generate_pdf(users=users)
 
