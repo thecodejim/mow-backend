@@ -38,7 +38,7 @@ def task_create_view(request):
                 description=form.cleaned_data['description'],
                 start_date=form.cleaned_data['start_date'],
                 end_date=form.cleaned_data['end_date'],
-                recurrence=form.cleaned_data['recurrence'],  # ← use what the form cleaned
+                recurrence=form.cleaned_data['recurrence'],
                 is_active=form.cleaned_data['is_active'],
             )
             messages.success(request, 'Task created.')

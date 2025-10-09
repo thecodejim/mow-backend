@@ -13,7 +13,7 @@ urlpatterns = [
     path('tasks/', include('mow.apps.admin_portal.tasks.urls')),
     path(
         'jsi18n/',
-        JavaScriptCatalog.as_view(packages=['recurrence']),  # include recurrence’s messages
+        JavaScriptCatalog.as_view(packages=['recurrence']),
         name='javascript-catalog',
     ),
     path(

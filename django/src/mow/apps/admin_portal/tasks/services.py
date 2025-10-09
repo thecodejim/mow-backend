@@ -23,7 +23,7 @@ def task_create(
         description=description,
         start_date=start_date,
         end_date=end_date,
-        recurrence=recurrence,  # ← pass the object from the form
+        recurrence=recurrence,
         is_active=is_active,
     )
 

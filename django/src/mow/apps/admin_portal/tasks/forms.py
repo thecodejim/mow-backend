@@ -7,7 +7,6 @@ from mow.apps.admin_portal.models import Task
 
 
 class TaskForm(forms.ModelForm):
-    # Use the django-recurrence widget (powerful but straightforward)
     recurrence = RecurrenceFormField(required=False)
 
     class Meta:
