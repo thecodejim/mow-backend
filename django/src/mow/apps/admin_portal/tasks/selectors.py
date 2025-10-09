@@ -1,9 +1,8 @@
 from __future__ import annotations
-from typing import Optional, Dict, Any, Iterable
+from typing import Optional, Dict, Any
 from datetime import datetime
 
 from django.db.models import QuerySet
-from django.utils import timezone
 
 from mow.apps.admin_portal.models import Task
 
@@ -36,12 +35,9 @@ def task_upcoming_occurrences(
     *,
     task: Task,
     limit: int = 10,
-    from_dt: Optional[datetime] = None
+    from_dt: datetime | None = None
 ) -> list[datetime]:
     """
-    Thin selector that uses the model helper.
+    Let the model figure out a sensible from_dt (midnight) when None.
     """
-    if from_dt is None:
-        # Start from 'now' in local tz
-        from_dt = timezone.localtime()
     return task.upcoming_occurrences(limit=limit, from_dt=from_dt)
