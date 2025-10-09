@@ -5,11 +5,13 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.views.decorators.http import require_http_methods
 from django.views.decorators.cache import never_cache
 
+from django.utils import timezone
+
 from mow.apps.accounts.models import User
 from mow.apps.common.decorators import role_required
 
 from .forms import TaskForm
-from .selectors import task_list, task_upcoming_occurrences
+from .selectors import task_list, task_upcoming_occurrences, task_month_calendar
 from .services import task_create, task_update, task_delete
 
 
@@ -73,10 +75,30 @@ def task_edit_view(request, task_id: int):
 
     # Show a quick preview of next 10 dates
     upcoming = task_upcoming_occurrences(task=task, limit=10)
+
+    # Parse desired month/year from query params; default to today
+    try:
+        q_year = int(request.GET.get('year')) if request.GET.get('year') else None
+        q_month = int(request.GET.get('month')) if request.GET.get('month') else None
+    except ValueError:
+        q_year = q_month = None
+
+    today = timezone.localdate()
+    year = q_year or today.year
+    month = q_month or today.month
+
+    cal = task_month_calendar(task=task, year=year, month=month)
+
     return render(
         request,
         'admin_portal/tasks/task_form.html',
-        {'form': form, 'mode': 'edit', 'task': task, 'upcoming': upcoming},
+        {
+            'form': form,
+            'mode': 'edit',
+            'task': task,
+            'upcoming': upcoming,
+            'calendar': cal,  # ← pass to template
+        },
     )
 
 
