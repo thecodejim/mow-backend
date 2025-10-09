@@ -1,11 +1,11 @@
 from typing import List, Dict, Any, Optional, Tuple
 import googlemaps
-from django.db import models, transaction
+from django.db import transaction
 from django.core.exceptions import ValidationError
 from django.contrib.auth import get_user_model
 
 from mow.env import GOOGLE_MAPS_API_KEY
-from .models import Route, Stop
+from mow.apps.admin_portal.models import Route, Stop
 
 User = get_user_model()
 

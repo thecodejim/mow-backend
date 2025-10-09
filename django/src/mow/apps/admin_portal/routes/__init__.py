@@ -1,1 +1,0 @@
-default_app_config = 'mow.apps.admin_portal.routes.apps.RoutesConfig'

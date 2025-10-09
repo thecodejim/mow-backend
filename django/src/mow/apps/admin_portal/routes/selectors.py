@@ -3,7 +3,7 @@ from typing import Optional
 from django.db.models import QuerySet, Count, Prefetch
 from django.contrib.auth import get_user_model
 
-from .models import Route, Stop
+from mow.apps.admin_portal.models import Route, Stop
 
 User = get_user_model()
 
