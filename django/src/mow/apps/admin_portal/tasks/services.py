@@ -13,7 +13,7 @@ def task_create(
     *,
     name: str,
     start_date: date,
-    description: str = "",
+    description: str = '',
     recurrence: Optional[Recurrence] = None,
     end_date: Optional[date] = None,
     is_active: bool = True,
@@ -50,7 +50,7 @@ def task_update(
         task.recurrence = recurrence
     if is_active is not None:
         task.is_active = is_active
-    task.save(update_fields=["name","description","start_date","end_date","recurrence","is_active","updated_at"])
+    task.save(update_fields=['name', 'description', 'start_date', 'end_date', 'recurrence', 'is_active', 'updated_at'])
     return task
 
 

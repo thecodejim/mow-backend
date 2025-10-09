@@ -12,10 +12,10 @@ class TaskForm(forms.ModelForm):
 
     class Meta:
         model = Task
-        fields = ["name", "description", "start_date", "end_date", "recurrence", "is_active"]
+        fields = ['name', 'description', 'start_date', 'end_date', 'recurrence', 'is_active']
         widgets = {
-            "name": forms.TextInput(attrs={"placeholder": "e.g., Send weekly newsletter"}),
-            "description": forms.Textarea(attrs={"rows": 3}),
-            "start_date": forms.DateInput(attrs={"type": "date"}),
-            "end_date": forms.DateInput(attrs={"type": "date"}),
+            'name': forms.TextInput(attrs={'placeholder': 'e.g., Send weekly newsletter'}),
+            'description': forms.Textarea(attrs={'rows': 3}),
+            'start_date': forms.DateInput(attrs={'type': 'date'}),
+            'end_date': forms.DateInput(attrs={'type': 'date'}),
         }

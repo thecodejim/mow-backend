@@ -55,6 +55,7 @@ class Stop(models.Model):
     def __str__(self):
         return f'{self.name} - {self.address}'
 
+
 class Task(models.Model):
     name = models.CharField(max_length=200)
     description = models.TextField(blank=True)
@@ -67,17 +68,13 @@ class Task(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        ordering = ["name"]
+        ordering = ['name']
 
     def __str__(self) -> str:
         return self.name
 
     def _occurrence_window(
-        self,
-        *,
-        from_dt: Optional[datetime] = None,
-        to_dt: Optional[datetime] = None,
-        days_ahead: int = 365
+        self, *, from_dt: Optional[datetime] = None, to_dt: Optional[datetime] = None, days_ahead: int = 365
     ) -> tuple[datetime, datetime]:
         tz = timezone.get_current_timezone()
 
@@ -122,7 +119,7 @@ class Task(models.Model):
         # 2) Build an exclusion set of *dates* from exdates + exrules expanded in-window.
         ex_dates = set()
         # explicit exdates (may be date-only or datetime)
-        for ex in getattr(self.recurrence, "exdates", []) or []:
+        for ex in getattr(self.recurrence, 'exdates', []) or []:
             if isinstance(ex, datetime):
                 ex_local = timezone.localtime(ex)
                 ex_dates.add(ex_local.date())
@@ -131,7 +128,7 @@ class Task(models.Model):
                 ex_dates.add(ex)
 
         # exrules (recurring exclusions) – expand them in the same window
-        for exr in getattr(self.recurrence, "exrules", []) or []:
+        for exr in getattr(self.recurrence, 'exrules', []) or []:
             for exdt in exr.between(base_start, to_dt, inc=True):
                 ex_dates.add(timezone.localtime(exdt).date())
 
@@ -149,22 +146,22 @@ class Task(models.Model):
         # 4) Optionally drop a lone start_date that doesn't match any rule weekday.
         if drop_initial_if_offrule and out:
             first = out[0]
-            if first.date() == self.start_date and getattr(self.recurrence, "rrules", []):
+            if first.date() == self.start_date and getattr(self.recurrence, 'rrules', []):
                 # Build allowed weekdays from rules, supporting both byweekday and byday.
                 def extract_weekdays(rule) -> set[int]:
                     vals = set()
 
                     # dateutil / recurrence may expose either attr name
-                    bw = getattr(rule, "byweekday", None)
+                    bw = getattr(rule, 'byweekday', None)
                     if bw is None:
-                        bw = getattr(rule, "byday", None)
+                        bw = getattr(rule, 'byday', None)
 
                     if bw is None:
                         # no restriction => all weekdays allowed
                         return set(range(7))
 
                     # Normalize to iterable
-                    if isinstance(bw, (int, str)) or getattr(bw, "weekday", None) is not None:
+                    if isinstance(bw, (int, str)) or getattr(bw, 'weekday', None) is not None:
                         bw = [bw]
 
                     for v in bw:
@@ -172,11 +169,11 @@ class Task(models.Model):
                             vals.add(v % 7)
                         elif isinstance(v, str):
                             # Map strings like 'MO','TU','WE','TH','FR','SA','SU'
-                            mapping = {"MO":0,"TU":1,"WE":2,"TH":3,"FR":4,"SA":5,"SU":6}
+                            mapping = {'MO': 0, 'TU': 1, 'WE': 2, 'TH': 3, 'FR': 4, 'SA': 5, 'SU': 6}
                             vals.add(mapping.get(v.upper(), -1))
                         else:
                             # dateutil.rrule weekday object
-                            wd = getattr(v, "weekday", None)
+                            wd = getattr(v, 'weekday', None)
                             if wd is not None:
                                 vals.add(int(wd) % 7)
                     # Filter any unknowns
@@ -188,8 +185,10 @@ class Task(models.Model):
 
                 # If rules impose weekdays and today's weekday isn't allowed, consider dropping,
                 # but keep it if explicitly included via an RDATE for that day.
-                rdate_dates = {d if not isinstance(d, datetime) else timezone.localtime(d).date()
-                               for d in (getattr(self.recurrence, "rdates", []) or [])}
+                rdate_dates = {
+                    d if not isinstance(d, datetime) else timezone.localtime(d).date()
+                    for d in (getattr(self.recurrence, 'rdates', []) or [])
+                }
 
                 todays_wk = first.weekday()  # 0=Mon .. 6=Sun
                 if allowed_weekdays and todays_wk not in allowed_weekdays and self.start_date not in rdate_dates:
