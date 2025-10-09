@@ -4,7 +4,7 @@ from django.db import transaction
 from django.core.exceptions import ValidationError
 from django.contrib.auth import get_user_model
 
-from mow.env import GOOGLE_MAPS_API_KEY
+from mow.env import GOOGLE_MAPS_SERVER_API_KEY
 from mow.apps.admin_portal.models import Route, Stop
 
 User = get_user_model()
@@ -12,9 +12,9 @@ User = get_user_model()
 
 def _get_gmaps_client():
     """Get Google Maps client instance."""
-    if not GOOGLE_MAPS_API_KEY:
+    if not GOOGLE_MAPS_SERVER_API_KEY:
         raise ValidationError('Google Maps API key not configured')
-    return googlemaps.Client(key=GOOGLE_MAPS_API_KEY)
+    return googlemaps.Client(key=GOOGLE_MAPS_SERVER_API_KEY)
 
 
 @transaction.atomic

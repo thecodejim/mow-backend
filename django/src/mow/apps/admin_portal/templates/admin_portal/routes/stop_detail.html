@@ -165,7 +165,6 @@
       </div>
     </main>
 
-    <script src="https://maps.googleapis.com/maps/api/js?key={{ google_maps_api_key }}&libraries=places"></script>
     <script>
       function initMap() {
         const location = { lat: {{ stop.latitude }}, lng: {{ stop.longitude }} };
@@ -189,8 +188,7 @@
           infoWindow.open(map, marker);
         });
       }
-
-      initMap();
     </script>
+    <script src="https://maps.googleapis.com/maps/api/js?key={{ google_maps_api_key }}&libraries=places&callback=initMap&loading=async" async defer></script>
   </body>
 </html>

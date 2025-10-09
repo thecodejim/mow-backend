@@ -199,7 +199,6 @@
       </div>
     </main>
 
-    <script src="https://maps.googleapis.com/maps/api/js?key={{ google_maps_api_key }}&libraries=places"></script>
     <script>
       let map;
       let marker;
@@ -250,8 +249,7 @@
           setTimeout(() => messages.remove(), 500);
         }
       }, 5000);
-
-      initMap();
     </script>
+    <script src="https://maps.googleapis.com/maps/api/js?key={{ google_maps_api_key }}&libraries=places&callback=initMap&loading=async" async defer></script>
   </body>
 </html>

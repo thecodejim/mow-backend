@@ -8,7 +8,7 @@ import json
 
 from mow.apps.accounts.models import User
 from mow.apps.common.decorators import role_required
-from mow.env import GOOGLE_MAPS_API_KEY
+from mow.env import GOOGLE_MAPS_BROWSER_API_KEY
 
 from .selectors import route_list, route_get, stop_get, stop_list_for_route
 from .services import (
@@ -50,7 +50,7 @@ def route_detail_view(request, route_id):
     context = {
         'route': route,
         'stops': stops,
-        'google_maps_api_key': GOOGLE_MAPS_API_KEY,
+        'google_maps_api_key': GOOGLE_MAPS_BROWSER_API_KEY,
     }
     return render(request, 'admin_portal/routes/route_detail.html', context)
 
@@ -98,7 +98,7 @@ def route_edit_view(request, route_id=None):
     context = {
         'route': route,
         'stops': stops,
-        'google_maps_api_key': GOOGLE_MAPS_API_KEY,
+        'google_maps_api_key': GOOGLE_MAPS_BROWSER_API_KEY,
         'is_editing': True,
     }
     return render(request, 'admin_portal/routes/route_edit.html', context)
@@ -118,7 +118,7 @@ def stop_detail_view(request, stop_id):
     context = {
         'stop': stop,
         'route': stop.route,
-        'google_maps_api_key': GOOGLE_MAPS_API_KEY,
+        'google_maps_api_key': GOOGLE_MAPS_BROWSER_API_KEY,
     }
     return render(request, 'admin_portal/routes/stop_detail.html', context)
 
@@ -195,7 +195,7 @@ def stop_edit_view(request, stop_id=None, route_id=None):
     context = {
         'stop': stop,
         'route': route,
-        'google_maps_api_key': GOOGLE_MAPS_API_KEY,
+        'google_maps_api_key': GOOGLE_MAPS_BROWSER_API_KEY,
     }
     return render(request, 'admin_portal/routes/stop_edit.html', context)
 
