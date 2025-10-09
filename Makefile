@@ -157,13 +157,13 @@ dj-ci-test: ## Run django tests with ci-friendly args (no TTY, explicit exit on 
 		django python manage.py test
 
 dj-makemigrations: ## Create new django migrations (dev only)
-	$(DOCKER_COMPOSE_DEV) run --rm django python manage.py makemigrations
+	$(DOCKER_COMPOSE_DEV) run --rm django python manage.py makemigrations admin_portal accounts
 
 dj-migrate: ## Run django migrations (dev only)
-	$(DOCKER_COMPOSE_DEV) exec django python manage.py migrate
+	$(DOCKER_COMPOSE_DEV) run --rm django python manage.py migrate
 
 dj-createsuperuser: ## Create django superuser (dev only)
-	$(DOCKER_COMPOSE_DEV) exec django python manage.py createsuperuser
+	$(DOCKER_COMPOSE_DEV) run --rm django python manage.py createsuperuser
 
 dj-collectstatic: ## Collect django static files (dev only)
 	$(DOCKER_COMPOSE_DEV) exec django python manage.py collectstatic --noinput

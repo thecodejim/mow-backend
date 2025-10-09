@@ -64,6 +64,9 @@ env = environ.Env(
     DOMAIN_NAME=(str, ''),
     ADMIN_DOMAIN=(str, ''),
     PORTAL_DOMAIN=(str, ''),
+    # Google Maps
+    GOOGLE_MAPS_BROWSER_API_KEY=(str, ''),
+    GOOGLE_MAPS_SERVER_API_KEY=(str, ''),
 )
 
 # Read .env file
@@ -85,6 +88,8 @@ JWT_SIGNING_KEY = env('JWT_SIGNING_KEY')
 DATABASE_URL = env('DATABASE_URL')
 REDIS_URL = env('REDIS_URL')
 SQL_DEBUG = env('SQL_DEBUG')
+GOOGLE_MAPS_BROWSER_API_KEY = env('GOOGLE_MAPS_BROWSER_API_KEY')
+GOOGLE_MAPS_SERVER_API_KEY = env('GOOGLE_MAPS_SERVER_API_KEY')
 
 # Security flags for production
 IS_PRODUCTION = env('DJANGO_SETTINGS_MODULE') == 'mow.settings.prod'

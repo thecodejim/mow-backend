@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>{{ route.name }} - Admin Portal</title>
+    <style>
+      :root { --bg:#f9fafb; --card:#fff; --text:#111827; --muted:#6b7280; --border:#e5e7eb; --brand:#2563eb; --brand-d:#1e40af; }
+      * { box-sizing: border-box; }
+      body {
+        font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        margin: 0;
+      }
+      header {
+        background: var(--card);
+        border-bottom: 1px solid var(--border);
+        padding: 0.75rem 1rem;
+        display: flex; gap: 1rem; align-items: center; justify-content: space-between;
+        position: sticky; top: 0; z-index: 10;
+      }
+      .brand { font-weight: 700; letter-spacing: .2px; }
+      .muted { color: var(--muted); font-size: .9rem; }
+      .container { max-width: 1400px; margin: 2rem auto; padding: 0 1rem; }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        box-shadow: 0 4px 12px rgba(0,0,0,.06);
+        padding: 1.25rem;
+      }
+      h1 { margin: 0 0 .5rem 0; font-size: 1.5rem; }
+      h2 { margin: 0 0 .75rem 0; font-size: 1.1rem; }
+      button, .btn {
+        display: inline-flex; align-items: center; justify-content: center;
+        padding: .6rem .9rem; border: none; border-radius: 10px;
+        background: var(--brand); color: #fff; cursor: pointer; text-decoration: none;
+        font-size: .9rem;
+      }
+      button:hover, .btn:hover { background: var(--brand-d); }
+      .btn-secondary {
+        background: #6b7280; color: #fff;
+      }
+      .btn-secondary:hover { background: #4b5563; }
+      .layout {
+        display: grid;
+        grid-template-columns: 400px 1fr;
+        gap: 1.5rem;
+        margin-top: 1.5rem;
+      }
+      @media (max-width: 1024px) {
+        .layout { grid-template-columns: 1fr; }
+      }
+      .stops-list {
+        display: grid;
+        gap: .75rem;
+      }
+      .stop-item {
+        padding: 1rem;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        display: flex;
+        align-items: start;
+        gap: .75rem;
+        cursor: pointer;
+        transition: all 0.2s;
+      }
+      .stop-item:hover {
+        border-color: var(--brand);
+        box-shadow: 0 2px 8px rgba(37, 99, 235, 0.1);
+      }
+      .stop-number {
+        background: var(--brand);
+        color: white;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 600;
+        font-size: .9rem;
+        flex-shrink: 0;
+      }
+      .stop-content {
+        flex: 1;
+        min-width: 0;
+      }
+      .stop-name {
+        font-weight: 600;
+        margin-bottom: .25rem;
+      }
+      .stop-address {
+        font-size: .85rem;
+        color: var(--muted);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      #map {
+        width: 100%;
+        height: 600px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 1rem;
+        margin-bottom: 1.5rem;
+      }
+      .stat-card {
+        padding: 1rem;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        text-align: center;
+      }
+      .stat-value {
+        font-size: 1.5rem;
+        font-weight: 700;
+        color: var(--brand);
+      }
+      .stat-label {
+        font-size: .85rem;
+        color: var(--muted);
+        margin-top: .25rem;
+      }
+      .empty-state {
+        text-align: center;
+        padding: 3rem 1rem;
+        color: var(--muted);
+      }
+      .header-actions {
+        display: flex;
+        gap: .75rem;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 1rem;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <div class="brand">Admin Portal</div>
+        <div class="muted">Route Details</div>
+      </div>
+      <div style="display: flex; gap: 1rem; align-items: center;">
+        <a href="{% url 'routes_list' %}" class="btn btn-secondary">← Back to Routes</a>
+        <form method="post" action="{% url 'logout' %}">
+          {% csrf_token %}
+          <button type="submit">Log out</button>
+        </form>
+      </div>
+    </header>
+
+    <main class="container">
+      <div class="card">
+        <div class="header-actions">
+          <div>
+            <h1>{{ route.name }}</h1>
+            <p class="muted">View route details and stops</p>
+          </div>
+          <a href="{% url 'route_edit' route.id %}" class="btn">Edit Route</a>
+        </div>
+
+        <div class="stats">
+          <div class="stat-card">
+            <div class="stat-value">{{ stops|length }}</div>
+            <div class="stat-label">Total Stops</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value">
+              {% if route.total_distance > 0 %}
+                {{ route.total_distance|floatformat:1 }}
+              {% else %}
+                —
+              {% endif %}
+            </div>
+            <div class="stat-label">Miles</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value">
+              {% if route.total_duration > 0 %}
+                {{ route.total_duration }}
+              {% else %}
+                —
+              {% endif %}
+            </div>
+            <div class="stat-label">Minutes</div>
+          </div>
+        </div>
+
+        <div class="layout">
+          <div>
+            <h2>Stops ({{ stops|length }})</h2>
+            {% if stops %}
+              <div class="stops-list">
+                {% for stop in stops %}
+                  <a href="{% url 'stop_detail' stop.id %}" style="text-decoration: none; color: inherit;">
+                    <div class="stop-item">
+                      <div class="stop-number">{{ forloop.counter }}</div>
+                      <div class="stop-content">
+                        <div class="stop-name">{{ stop.name }}</div>
+                        <div class="stop-address">{{ stop.address }}</div>
+                      </div>
+                    </div>
+                  </a>
+                {% endfor %}
+              </div>
+            {% else %}
+              <div class="empty-state">
+                <p>No stops added yet</p>
+                <a href="{% url 'route_edit' route.id %}" class="btn" style="margin-top: 1rem;">Add Stops</a>
+              </div>
+            {% endif %}
+          </div>
+
+          <div>
+            <h2>Map</h2>
+            <div id="map"></div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <script>
+      let map;
+      let markers = [];
+      let directionsService;
+      let directionsRenderer;
+
+      function initMap() {
+        const stops = [
+          {% for stop in stops %}
+          {
+            lat: {{ stop.latitude }},
+            lng: {{ stop.longitude }},
+            name: "{{ stop.name|escapejs }}",
+            address: "{{ stop.address|escapejs }}"
+          }{% if not forloop.last %},{% endif %}
+          {% endfor %}
+        ];
+
+        // Default center
+        const center = stops.length > 0
+          ? { lat: stops[0].lat, lng: stops[0].lng }
+          : { lat: 37.0902, lng: -95.7129 }; // US center
+
+        map = new google.maps.Map(document.getElementById('map'), {
+          zoom: stops.length > 0 ? 12 : 4,
+          center: center
+        });
+
+        directionsService = new google.maps.DirectionsService();
+        directionsRenderer = new google.maps.DirectionsRenderer({
+          map: map,
+          suppressMarkers: true
+        });
+
+        if (stops.length > 0) {
+          // Add numbered markers
+          stops.forEach((stop, index) => {
+            const marker = new google.maps.Marker({
+              position: { lat: stop.lat, lng: stop.lng },
+              map: map,
+              label: {
+                text: String(index + 1),
+                color: 'white',
+                fontWeight: 'bold'
+              },
+              title: stop.name
+            });
+
+            const infoWindow = new google.maps.InfoWindow({
+              content: `<strong>${stop.name}</strong><br>${stop.address}`
+            });
+
+            marker.addListener('click', () => {
+              infoWindow.open(map, marker);
+            });
+
+            markers.push(marker);
+          });
+
+          // Draw route if multiple stops
+          if (stops.length >= 2) {
+            const waypoints = stops.slice(1, -1).map(stop => ({
+              location: { lat: stop.lat, lng: stop.lng },
+              stopover: true
+            }));
+
+            directionsService.route({
+              origin: { lat: stops[0].lat, lng: stops[0].lng },
+              destination: { lat: stops[stops.length - 1].lat, lng: stops[stops.length - 1].lng },
+              waypoints: waypoints,
+              travelMode: 'DRIVING'
+            }, (result, status) => {
+              if (status === 'OK') {
+                directionsRenderer.setDirections(result);
+              }
+            });
+          }
+
+          // Fit bounds to show all markers
+          const bounds = new google.maps.LatLngBounds();
+          stops.forEach(stop => {
+            bounds.extend({ lat: stop.lat, lng: stop.lng });
+          });
+          map.fitBounds(bounds);
+        }
+      }
+    </script>
+    <script src="https://maps.googleapis.com/maps/api/js?key={{ google_maps_api_key }}&libraries=places&callback=initMap&loading=async" async defer></script>
+  </body>
+</html>
