@@ -13,19 +13,16 @@ User = get_user_model()
 def _get_gmaps_client():
     """Get Google Maps client instance."""
     if not GOOGLE_MAPS_API_KEY:
-        raise ValidationError("Google Maps API key not configured")
+        raise ValidationError('Google Maps API key not configured')
     return googlemaps.Client(key=GOOGLE_MAPS_API_KEY)
 
 
 @transaction.atomic
-def route_create(*, user: User, name: str = "") -> Route:
+def route_create(*, user: User, name: str = '') -> Route:
     """
     Create a new empty route.
     """
-    route = Route(
-        created_by=user,
-        name=name or f"Route #{Route.objects.filter(created_by=user).count() + 1}"
-    )
+    route = Route(created_by=user, name=name or f'Route #{Route.objects.filter(created_by=user).count() + 1}')
     route.full_clean()
     route.save()
 
@@ -34,11 +31,11 @@ def route_create(*, user: User, name: str = "") -> Route:
 
 @transaction.atomic
 def route_update(
-        *,
-        route: Route,
-        name: Optional[str] = None,
-        total_distance: Optional[float] = None,
-        total_duration: Optional[int] = None
+    *,
+    route: Route,
+    name: Optional[str] = None,
+    total_distance: Optional[float] = None,
+    total_duration: Optional[int] = None,
 ) -> Route:
     """
     Update route fields.
@@ -66,13 +63,13 @@ def route_delete(*, route: Route) -> None:
 
 @transaction.atomic
 def stop_create(
-        *,
-        route: Route,
-        name: str,
-        address: str,
-        latitude: Optional[float] = None,
-        longitude: Optional[float] = None,
-        place_id: Optional[str] = None
+    *,
+    route: Route,
+    name: str,
+    address: str,
+    latitude: Optional[float] = None,
+    longitude: Optional[float] = None,
+    place_id: Optional[str] = None,
 ) -> Stop:
     """
     Create a new stop for a route.
@@ -91,7 +88,7 @@ def stop_create(
         latitude=latitude,
         longitude=longitude,
         place_id=place_id,
-        order=next_order
+        order=next_order,
     )
     stop.full_clean()
     stop.save()
@@ -101,13 +98,13 @@ def stop_create(
 
 @transaction.atomic
 def stop_update(
-        *,
-        stop: Stop,
-        name: Optional[str] = None,
-        address: Optional[str] = None,
-        latitude: Optional[float] = None,
-        longitude: Optional[float] = None,
-        place_id: Optional[str] = None
+    *,
+    stop: Stop,
+    name: Optional[str] = None,
+    address: Optional[str] = None,
+    latitude: Optional[float] = None,
+    longitude: Optional[float] = None,
+    place_id: Optional[str] = None,
 ) -> Stop:
     """
     Update stop fields.
@@ -181,7 +178,7 @@ def geocode_address(*, address: str) -> Optional[Dict[str, Any]]:
             'latitude': location['lat'],
             'longitude': location['lng'],
             'formatted_address': result['formatted_address'],
-            'place_id': result.get('place_id', '')
+            'place_id': result.get('place_id', ''),
         }
     except Exception:
         return None
@@ -199,12 +196,9 @@ def optimize_route(*, stops: List[Stop]) -> Tuple[List[int], float, int]:
         gmaps = _get_gmaps_client()
 
         # Build waypoints
-        origin = f"{stops[0].latitude},{stops[0].longitude}"
-        destination = f"{stops[-1].latitude},{stops[-1].longitude}"
-        waypoints = [
-            f"{s.latitude},{s.longitude}"
-            for s in stops[1:-1]
-        ] if len(stops) > 2 else []
+        origin = f'{stops[0].latitude},{stops[0].longitude}'
+        destination = f'{stops[-1].latitude},{stops[-1].longitude}'
+        waypoints = [f'{s.latitude},{s.longitude}' for s in stops[1:-1]] if len(stops) > 2 else []
 
         # Get optimized route
         result = gmaps.directions(
@@ -212,7 +206,7 @@ def optimize_route(*, stops: List[Stop]) -> Tuple[List[int], float, int]:
             destination=destination,
             waypoints=waypoints,
             optimize_waypoints=True if waypoints else False,
-            mode="driving"
+            mode='driving',
         )
 
         if not result:

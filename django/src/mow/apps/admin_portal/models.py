@@ -11,14 +11,14 @@ class Route(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     # Calculated fields
-    total_distance = models.FloatField(default=0.0, help_text="Total distance in miles")
-    total_duration = models.IntegerField(default=0, help_text="Total duration in minutes")
+    total_distance = models.FloatField(default=0.0, help_text='Total distance in miles')
+    total_duration = models.IntegerField(default=0, help_text='Total duration in minutes')
 
     class Meta:
         ordering = ['-created_at']
 
     def __str__(self):
-        return self.name or f"Route #{self.id}"
+        return self.name or f'Route #{self.id}'
 
     @property
     def stop_count(self):
@@ -46,4 +46,4 @@ class Stop(models.Model):
         unique_together = ['route', 'order']
 
     def __str__(self):
-        return f"{self.name} - {self.address}"
+        return f'{self.name} - {self.address}'

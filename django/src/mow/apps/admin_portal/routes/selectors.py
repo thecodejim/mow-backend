@@ -12,11 +12,7 @@ def route_list(*, user: User) -> QuerySet[Route]:
     """
     Get all routes for a user with stop counts.
     """
-    return Route.objects.filter(
-        created_by=user
-    ).annotate(
-        stops_count=Count('stops')
-    ).select_related('created_by')
+    return Route.objects.filter(created_by=user).annotate(stops_count=Count('stops')).select_related('created_by')
 
 
 def route_get(*, route_id: int, user: User) -> Optional[Route]:
@@ -24,12 +20,11 @@ def route_get(*, route_id: int, user: User) -> Optional[Route]:
     Get a single route with all stops prefetched.
     """
     try:
-        return Route.objects.select_related('created_by').prefetch_related(
-            Prefetch(
-                'stops',
-                queryset=Stop.objects.order_by('order')
-            )
-        ).get(id=route_id, created_by=user)
+        return (
+            Route.objects.select_related('created_by')
+            .prefetch_related(Prefetch('stops', queryset=Stop.objects.order_by('order')))
+            .get(id=route_id, created_by=user)
+        )
     except Route.DoesNotExist:
         return None
 
@@ -39,10 +34,7 @@ def stop_get(*, stop_id: int, user: User) -> Optional[Stop]:
     Get a single stop, ensuring user owns the route.
     """
     try:
-        return Stop.objects.select_related('route').get(
-            id=stop_id,
-            route__created_by=user
-        )
+        return Stop.objects.select_related('route').get(id=stop_id, route__created_by=user)
     except Stop.DoesNotExist:
         return None
 

@@ -12,9 +12,15 @@ from mow.env import GOOGLE_MAPS_API_KEY
 
 from .selectors import route_list, route_get, stop_get, stop_list_for_route
 from .services import (
-    route_create, route_update, route_delete,
-    stop_create, stop_update, stop_delete, stops_reorder,
-    geocode_address, optimize_route
+    route_create,
+    route_update,
+    route_delete,
+    stop_create,
+    stop_update,
+    stop_delete,
+    stops_reorder,
+    geocode_address,
+    optimize_route,
 )
 
 
@@ -24,9 +30,7 @@ from .services import (
 def routes_list_view(request):
     """Display list of all routes."""
     routes = route_list(user=request.user)
-    context = {
-        'routes': routes
-    }
+    context = {'routes': routes}
     return render(request, 'admin_portal/routes/routes_list.html', context)
 
 
@@ -38,7 +42,7 @@ def route_detail_view(request, route_id):
     route = route_get(route_id=route_id, user=request.user)
 
     if not route:
-        messages.error(request, "Route not found")
+        messages.error(request, 'Route not found')
         return redirect('routes_list')
 
     stops = stop_list_for_route(route=route)
@@ -62,7 +66,7 @@ def route_edit_view(request, route_id=None):
     if route_id:
         route = route_get(route_id=route_id, user=request.user)
         if not route:
-            messages.error(request, "Route not found")
+            messages.error(request, 'Route not found')
             return redirect('routes_list')
         stops = stop_list_for_route(route=route)
 
@@ -108,7 +112,7 @@ def stop_detail_view(request, stop_id):
     stop = stop_get(stop_id=stop_id, user=request.user)
 
     if not stop:
-        messages.error(request, "Stop not found")
+        messages.error(request, 'Stop not found')
         return redirect('routes_list')
 
     context = {
@@ -130,13 +134,13 @@ def stop_edit_view(request, stop_id=None, route_id=None):
     if stop_id:
         stop = stop_get(stop_id=stop_id, user=request.user)
         if not stop:
-            messages.error(request, "Stop not found")
+            messages.error(request, 'Stop not found')
             return redirect('routes_list')
         route = stop.route
     elif route_id:
         route = route_get(route_id=route_id, user=request.user)
         if not route:
-            messages.error(request, "Route not found")
+            messages.error(request, 'Route not found')
             return redirect('routes_list')
 
     if request.method == 'POST':
@@ -148,12 +152,12 @@ def stop_edit_view(request, stop_id=None, route_id=None):
                 address = request.POST.get('address', '').strip()
 
                 if not name or not address:
-                    raise ValidationError("Name and address are required")
+                    raise ValidationError('Name and address are required')
 
                 # Geocode the address
                 geo_result = geocode_address(address=address)
                 if not geo_result:
-                    raise ValidationError("Could not geocode address. Please check the address and try again.")
+                    raise ValidationError('Could not geocode address. Please check the address and try again.')
 
                 if stop:
                     stop = stop_update(
@@ -162,7 +166,7 @@ def stop_edit_view(request, stop_id=None, route_id=None):
                         address=geo_result['formatted_address'],
                         latitude=geo_result['latitude'],
                         longitude=geo_result['longitude'],
-                        place_id=geo_result['place_id']
+                        place_id=geo_result['place_id'],
                     )
                 else:
                     stop = stop_create(
@@ -171,7 +175,7 @@ def stop_edit_view(request, stop_id=None, route_id=None):
                         address=geo_result['formatted_address'],
                         latitude=geo_result['latitude'],
                         longitude=geo_result['longitude'],
-                        place_id=geo_result['place_id']
+                        place_id=geo_result['place_id'],
                     )
 
                 messages.success(request, f"Stop '{stop.name}' saved successfully")
@@ -236,18 +240,16 @@ def api_optimize_route(request, route_id):
 
         # Apply the optimization
         stops_reorder(route=route, stop_ids=optimized_ids)
-        route_update(
-            route=route,
-            total_distance=total_distance,
-            total_duration=total_duration
-        )
+        route_update(route=route, total_distance=total_distance, total_duration=total_duration)
 
-        return JsonResponse({
-            'success': True,
-            'optimized_order': optimized_ids,
-            'total_distance': round(total_distance, 2),
-            'total_duration': total_duration
-        })
+        return JsonResponse(
+            {
+                'success': True,
+                'optimized_order': optimized_ids,
+                'total_distance': round(total_distance, 2),
+                'total_duration': total_duration,
+            }
+        )
 
     except Exception as e:
         return JsonResponse({'error': str(e)}, status=500)
