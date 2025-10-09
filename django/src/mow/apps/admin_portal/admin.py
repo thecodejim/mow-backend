@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Route, Stop
+from .models import Route, Stop, Task
 
 
 @admin.register(Route)
@@ -22,3 +22,9 @@ class StopAdmin(admin.ModelAdmin):
     search_fields = ['name', 'address']
     readonly_fields = ['created_at', 'updated_at']
     ordering = ['route', 'order']
+
+@admin.register(Task)
+class TaskAdmin(admin.ModelAdmin):
+    list_display = ("name", "start_date", "end_date", "is_active")
+    search_fields = ("name", "description")
+    list_filter = ("is_active",)
