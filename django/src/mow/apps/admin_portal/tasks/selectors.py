@@ -85,16 +85,17 @@ def task_month_calendar(
     window_start = timezone.make_aware(datetime.combine(first_day, time.min), tz)
     window_end = timezone.make_aware(datetime.combine(last_day + timedelta(days=1), time.min), tz)
 
-    # Exclusion dates (local date set)
+    # Exclusion dates (local date set) – EXRULES are already applied by occurrences()
     ex_dates = set()
-    for ex in getattr(task.recurrence, 'exdates', []) or []:
+    for ex in (getattr(task.recurrence, "exdates", []) or []):
         if isinstance(ex, datetime):
             ex_dates.add(timezone.localtime(ex).date())
         else:
             ex_dates.add(ex)
-    for exr in getattr(task.recurrence, 'exrules', []) or []:
-        for exdt in exr.between(base_start, window_end, inc=True):
-            ex_dates.add(timezone.localtime(exdt).date())
+
+    # for exr in getattr(task.recurrence, 'exrules', []) or []:
+    #     for exdt in exr.between(base_start, window_end, inc=True):
+    #         ex_dates.add(timezone.localtime(exdt).date())
 
     # Occurrences in window (before filtering)
     occ_dates = set()

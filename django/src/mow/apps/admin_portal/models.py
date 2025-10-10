@@ -116,21 +116,19 @@ class Task(models.Model):
         # 1) Expand main occurrences in the target window.
         occ_iter: Iterable[datetime] = self.recurrence.occurrences(dtstart=base_start, dtend=to_dt)
 
-        # 2) Build an exclusion set of *dates* from exdates + exrules expanded in-window.
+        # 2) Build an exclusion set of *dates* from EXDATEs only (EXRULEs are applied by occurrences()).
         ex_dates = set()
-        # explicit exdates (may be date-only or datetime)
-        for ex in getattr(self.recurrence, 'exdates', []) or []:
+        for ex in getattr(self.recurrence, "exdates", []) or []:
             if isinstance(ex, datetime):
                 ex_local = timezone.localtime(ex)
                 ex_dates.add(ex_local.date())
             else:
-                # date-only
                 ex_dates.add(ex)
 
         # exrules (recurring exclusions) – expand them in the same window
-        for exr in getattr(self.recurrence, 'exrules', []) or []:
-            for exdt in exr.between(base_start, to_dt, inc=True):
-                ex_dates.add(timezone.localtime(exdt).date())
+        # for exr in getattr(self.recurrence, 'exrules', []) or []:
+        #     for exdt in exr.between(base_start, to_dt, inc=True):
+        #         ex_dates.add(timezone.localtime(exdt).date())
 
         # 3) Collect, filtering out anything whose *local date* matches an ex-date.
         out: list[datetime] = []
