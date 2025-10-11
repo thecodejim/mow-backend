@@ -1,194 +1,103 @@
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <title>{{ stop.name }} - Admin Portal</title>
-    <style>
-      :root { --bg:#f9fafb; --card:#fff; --text:#111827; --muted:#6b7280; --border:#e5e7eb; --brand:#2563eb; --brand-d:#1e40af; }
-      * { box-sizing: border-box; }
-      body {
-        font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-        background: var(--bg);
-        color: var(--text);
-        margin: 0;
-      }
-      header {
-        background: var(--card);
-        border-bottom: 1px solid var(--border);
-        padding: 0.75rem 1rem;
-        display: flex; gap: 1rem; align-items: center; justify-content: space-between;
-        position: sticky; top: 0; z-index: 10;
-      }
-      .brand { font-weight: 700; letter-spacing: .2px; }
-      .muted { color: var(--muted); font-size: .9rem; }
-      .container { max-width: 1200px; margin: 2rem auto; padding: 0 1rem; }
-      .card {
-        background: var(--card);
-        border: 1px solid var(--border);
-        border-radius: 12px;
-        box-shadow: 0 4px 12px rgba(0,0,0,.06);
-        padding: 1.25rem;
-      }
-      h1 { margin: 0 0 .5rem 0; font-size: 1.5rem; }
-      h2 { margin: 0 0 .75rem 0; font-size: 1.1rem; }
-      button, .btn {
-        display: inline-flex; align-items: center; justify-content: center;
-        padding: .6rem .9rem; border: none; border-radius: 10px;
-        background: var(--brand); color: #fff; cursor: pointer; text-decoration: none;
-        font-size: .9rem;
-      }
-      button:hover, .btn:hover { background: var(--brand-d); }
-      .btn-secondary {
-        background: #6b7280; color: #fff;
-      }
-      .btn-secondary:hover { background: #4b5563; }
-      .layout {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 1.5rem;
-        margin-top: 1.5rem;
-      }
-      @media (max-width: 768px) {
-        .layout { grid-template-columns: 1fr; }
-      }
-      #map {
-        width: 100%;
-        height: 400px;
-        border-radius: 8px;
-        border: 1px solid var(--border);
-      }
-      .detail-row {
-        padding: 1rem 0;
-        border-bottom: 1px solid var(--border);
-      }
-      .detail-row:last-child {
-        border-bottom: none;
-      }
-      .detail-label {
-        font-weight: 600;
-        margin-bottom: .5rem;
-        font-size: .85rem;
-        text-transform: uppercase;
-        color: var(--muted);
-      }
-      .detail-value {
-        font-size: 1rem;
-      }
-      .header-actions {
-        display: flex;
-        gap: .75rem;
-        align-items: center;
-        justify-content: space-between;
-        margin-bottom: 1rem;
-      }
-      .breadcrumb {
-        font-size: .85rem;
-        color: var(--muted);
-        margin-bottom: 1rem;
-      }
-      .breadcrumb a {
-        color: var(--brand);
-        text-decoration: none;
-      }
-      .breadcrumb a:hover {
-        text-decoration: underline;
-      }
-    </style>
-  </head>
-  <body>
-    <header>
+{% extends "admin_portal/base.html" %}
+{% load static %}
+
+{% block title %}{{ stop.name }} - Admin Portal{% endblock %}
+
+{# Back link lives under the sticky header, same as Orders/Routes #}
+{% block top_back %}
+  {% include "common/_back_link.html" with href=routes_list_url|default:request.build_absolute_uri|cut:request.get_full_path text="Back to Routes" %}
+{% endblock %}
+
+{% block content %}
+  {# Inline page header (title + subtitle + right-side action) #}
+  <section class="card">
+    <div style="display:flex; justify-content:space-between; align-items:baseline; gap:.75rem;">
       <div>
-        <div class="brand">Admin Portal</div>
-        <div class="muted">Stop Details</div>
+        <h1 style="margin:0 0 .25rem 0; font-size:1.5rem;">{{ stop.name }}</h1>
+        <p class="muted">Stop information and location</p>
+        <p class="muted small" style="margin:.25rem 0 0 0;">
+          <a href="{% url 'routes_list' %}" class="back-link">Routes</a> /
+          <a href="{% url 'route_detail' route.id %}" class="back-link">{{ route.name }}</a> /
+          <span>{{ stop.name }}</span>
+        </p>
       </div>
-      <div style="display: flex; gap: 1rem; align-items: center;">
-        <a href="{% url 'route_detail' route.id %}" class="btn btn-secondary">← Back to Route</a>
-        <form method="post" action="{% url 'logout' %}">
-          {% csrf_token %}
-          <button type="submit">Log out</button>
-        </form>
+      <div class="actions">
+        <a href="{% url 'stop_edit' stop.id %}" class="btn small">Edit Stop</a>
+        <a href="{% url 'route_detail' route.id %}" class="btn btn-secondary small">Back to Route</a>
       </div>
-    </header>
+    </div>
+  </section>
 
-    <main class="container">
-      <div class="card">
-        <div class="breadcrumb">
-          <a href="{% url 'routes_list' %}">Routes</a> /
-          <a href="{% url 'route_detail' route.id %}">{{ route.name }}</a> /
-          {{ stop.name }}
+  <section class="card" style="margin-top:1rem;">
+    <div class="layout" style="display:grid; grid-template-columns: 1fr 1fr; gap:1.25rem;">
+      <div>
+        <h2 style="margin:0 0 .75rem 0; font-size:1.1rem;">Details</h2>
+
+        <div class="detail-row" style="padding:1rem 0; border-bottom:1px solid var(--border);">
+          <div class="detail-label" style="font-weight:600; font-size:.85rem; color:var(--muted); text-transform:uppercase; margin-bottom:.35rem;">Name</div>
+          <div class="detail-value">{{ stop.name }}</div>
         </div>
 
-        <div class="header-actions">
-          <div>
-            <h1>{{ stop.name }}</h1>
-            <p class="muted">Stop information and location</p>
-          </div>
-          <a href="{% url 'stop_edit' stop.id %}" class="btn">Edit Stop</a>
+        <div class="detail-row" style="padding:1rem 0; border-bottom:1px solid var(--border);">
+          <div class="detail-label" style="font-weight:600; font-size:.85rem; color:var(--muted); text-transform:uppercase; margin-bottom:.35rem;">Address</div>
+          <div class="detail-value">{{ stop.address|default:"—" }}</div>
         </div>
 
-        <div class="layout">
-          <div>
-            <h2>Details</h2>
-            <div class="detail-row">
-              <div class="detail-label">Name</div>
-              <div class="detail-value">{{ stop.name }}</div>
-            </div>
-            <div class="detail-row">
-              <div class="detail-label">Address</div>
-              <div class="detail-value">{{ stop.address }}</div>
-            </div>
-            <div class="detail-row">
-              <div class="detail-label">Route</div>
-              <div class="detail-value">
-                <a href="{% url 'route_detail' route.id %}" style="color: var(--brand); text-decoration: none;">
-                  {{ route.name }}
-                </a>
-              </div>
-            </div>
-            <div class="detail-row">
-              <div class="detail-label">Position in Route</div>
-              <div class="detail-value">Stop #{{ stop.order|add:1 }}</div>
-            </div>
-            {% if stop.latitude and stop.longitude %}
-            <div class="detail-row">
-              <div class="detail-label">Coordinates</div>
-              <div class="detail-value">{{ stop.latitude|floatformat:6 }}, {{ stop.longitude|floatformat:6 }}</div>
-            </div>
-            {% endif %}
-          </div>
-
-          <div>
-            <h2>Location</h2>
-            <div id="map"></div>
+        <div class="detail-row" style="padding:1rem 0; border-bottom:1px solid var(--border);">
+          <div class="detail-label" style="font-weight:600; font-size:.85rem; color:var(--muted); text-transform:uppercase; margin-bottom:.35rem;">Route</div>
+          <div class="detail-value">
+            <a href="{% url 'route_detail' route.id %}" class="back-link" style="font-size:1rem;">{{ route.name }}</a>
           </div>
         </div>
+
+        <div class="detail-row" style="padding:1rem 0; border-bottom:1px solid var(--border);">
+          <div class="detail-label" style="font-weight:600; font-size:.85rem; color:var(--muted); text-transform:uppercase; margin-bottom:.35rem;">Position in Route</div>
+          <div class="detail-value">Stop #{{ stop.order|add:1 }}</div>
+        </div>
+
+        {% if stop.latitude and stop.longitude %}
+          <div class="detail-row" style="padding:1rem 0;">
+            <div class="detail-label" style="font-weight:600; font-size:.85rem; color:var(--muted); text-transform:uppercase; margin-bottom:.35rem;">Coordinates</div>
+            <div class="detail-value">{{ stop.latitude|floatformat:6 }}, {{ stop.longitude|floatformat:6 }}</div>
+          </div>
+        {% endif %}
       </div>
-    </main>
 
+      <div>
+        <h2 style="margin:0 0 .75rem 0; font-size:1.1rem;">Location</h2>
+        {% if stop.latitude and stop.longitude %}
+          <div id="map" style="width:100%; height:420px; border-radius:10px; border:1px solid var(--border);"></div>
+        {% else %}
+          <div class="muted" style="border:1px dashed var(--border); border-radius:10px; padding:1rem;">
+            No coordinates available for this stop.
+          </div>
+        {% endif %}
+      </div>
+    </div>
+  </section>
+{% endblock %}
+
+{% block scripts %}
+  {% if stop.latitude and stop.longitude and google_maps_api_key %}
     <script>
-      function initMap() {
-        const location = { lat: {{ stop.latitude }}, lng: {{ stop.longitude }} };
+      (function(){
+        window.initStopMap = function() {
+          const loc = {lat: {{ stop.latitude }}, lng: {{ stop.longitude }}};
+          const el = document.getElementById('map');
+          if (!el) return;
 
-        const map = new google.maps.Map(document.getElementById('map'), {
-          zoom: 15,
-          center: location
-        });
-
-        const marker = new google.maps.Marker({
-          position: location,
-          map: map,
-          title: "{{ stop.name|escapejs }}"
-        });
-
-        const infoWindow = new google.maps.InfoWindow({
-          content: `<strong>{{ stop.name|escapejs }}</strong><br>{{ stop.address|escapejs }}`
-        });
-
-        marker.addListener('click', () => {
-          infoWindow.open(map, marker);
-        });
-      }
+          const map = new google.maps.Map(el, { zoom: 15, center: loc });
+          const marker = new google.maps.Marker({
+            position: loc, map,
+            title: "{{ stop.name|escapejs }}"
+          });
+          const info = new google.maps.InfoWindow({
+            content: `<strong>{{ stop.name|escapejs }}</strong><br>{{ stop.address|default:""|escapejs }}`
+          });
+          marker.addListener('click', () => info.open({ anchor: marker, map }));
+        };
+      })();
     </script>
-    <script src="https://maps.googleapis.com/maps/api/js?key={{ google_maps_api_key }}&libraries=places&callback=initMap&loading=async" async defer></script>
-  </body>
-</html>
+    <script src="https://maps.googleapis.com/maps/api/js?key={{ google_maps_api_key }}&callback=initStopMap" async defer></script>
+  {% endif %}
+{% endblock %}

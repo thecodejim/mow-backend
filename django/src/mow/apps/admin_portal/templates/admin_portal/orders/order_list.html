@@ -1,107 +1,93 @@
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <title>Orders - Admin Dashboard</title>
-    <style>
-      :root { --bg:#f9fafb; --card:#fff; --text:#111827; --muted:#6b7280; --border:#e5e7eb; --brand:#2563eb; --brand-d:#1e40af; }
-      * { box-sizing: border-box; }
-      body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); margin: 0; }
-      header { background: var(--card); border-bottom: 1px solid var(--border); padding: 0.75rem 1rem; display: flex; gap: 1rem; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 10; }
-      .brand { font-weight: 700; letter-spacing: .2px; }
-      .muted { color: var(--muted); font-size: .9rem; }
-      .container { max-width: 1000px; margin: 2rem auto; padding: 0 1rem; }
-      .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,.06); padding: 1.25rem; }
-      h1 { margin: 0 0 .25rem 0; font-size: 1.5rem; }
-      h2 { margin: 0 0 .75rem 0; font-size: 1.1rem; }
-      button, .btn { display: inline-flex; align-items: center; justify-content: center; padding: .6rem .9rem; border: none; border-radius: 10px; background: var(--brand); color: #fff; cursor: pointer; text-decoration: none; font-size: .9rem; }
-      button:hover, .btn:hover { background: var(--brand-d); }
-      .logout { display: inline-flex; gap: .5rem; align-items: center; }
-      .stack { display: grid; gap: .75rem; }
-      .back-link { color: var(--brand); text-decoration: none; font-size: .9rem; }
-      .back-link:hover { text-decoration: underline; }
-      table { width: 100%; border-collapse: collapse; margin-top: .75rem; }
-      th, td { padding: .6rem .5rem; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
-      th { color: var(--muted); font-weight: 600; font-size: .85rem; }
-      tr:last-child td { border-bottom: 0; }
-      .actions { display:flex; gap:.5rem; }
-      .pill { display:inline-block; padding:.2rem .5rem; border:1px solid var(--border); border-radius:999px; font-size:.8rem; color:var(--muted); background:#fff; }
-      .small { font-size:.85rem; }
-      form.inline { display:flex; gap:.5rem; align-items:center; }
-      input[type="text"] { padding:.5rem .6rem; border:1px solid var(--border); border-radius:8px; }
-    </style>
-  </head>
-  <body>
-    <header>
+{% extends "admin_portal/base.html" %}
+{% block title %}Orders - Admin Portal{% endblock %}
+
+{% block top_back %}
+  {% include "common/_back_link.html" with href="/" text="Back to Dashboard" %}
+{% endblock %}
+
+{% block content %}
+  <!-- Local tweaks for table alignment -->
+  <style>
+    /* keep borders aligned across the row */
+    table th, table td { vertical-align: middle; }
+    /* only the inner wrapper is flex */
+    .table-actions { display: flex; gap: .5rem; align-items: center; }
+    .table-actions form { margin: 0; }
+    .btn.small { line-height: 1; }
+  </style>
+
+  <!-- Inline page header (no include to avoid literal rendering) -->
+  <section class="card">
+    <div style="display:flex; justify-content:space-between; align-items:baseline; gap:.75rem;">
       <div>
-        <div class="brand">Admin Portal</div>
-        <div class="muted">Welcome, {{ request.user.get_username }}</div>
+        <h1 style="margin:0 0 .25rem 0; font-size:1.5rem;">Orders</h1>
+        <p class="muted">Create orders with flexible recurrence rules.</p>
       </div>
-      <form class="logout" method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit">Log out</button></form>
-    </header>
-
-    <main class="container stack">
-      <div style="margin-bottom: 1rem;">
-        <a href="/" class="back-link">← Back to Dashboard</a>
+      <div class="actions">
+        <a class="btn small" href="{% url 'orders:create' %}">New Order</a>
       </div>
+    </div>
+  </section>
 
-      <section class="card">
-        <div style="display:flex; justify-content: space-between; align-items: baseline; gap:.75rem;">
-          <div>
-            <h1>Orders</h1>
-            <p class="muted">Create orders with flexible recurrence rules.</p>
-          </div>
-          <div class="actions">
-            <a class="btn" href="{% url 'orders:create' %}">New Order</a>
-          </div>
-        </div>
+  <section class="card" style="margin-top:1rem;">
+    <form class="stack" method="get" action="">
+      <div style="display:flex; gap:.5rem; align-items:center;">
+        <input type="text" name="q" value="{{ request.GET.q }}" placeholder="Search by name..."
+               style="padding:.5rem .6rem; border:1px solid var(--border); border-radius:8px; flex:1;">
+        <button type="submit" class="btn small">Search</button>
+      </div>
+    </form>
 
-        <form class="inline" method="get" action="">
-          <input type="text" name="q" value="{{ request.GET.q }}" placeholder="Search by name...">
-          <button type="submit" class="btn small">Search</button>
-        </form>
-
-        {% if orders %}
-          <table>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th style="width: 35%;">Schedule</th>
-                <th>Active</th>
-                <th style="width: 180px;">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {% for t in orders %}
-                <tr>
-                  <td>
-                    <div style="font-weight:600">{{ t.name }}</div>
-                    <div class="muted small">{{ t.description|default:"—" }}</div>
-                    <div class="muted small" style="margin-top:.25rem;">Start: {{ t.start_date }}{% if t.end_date %} &middot; Ends: {{ t.end_date }}{% endif %}</div>
-                  </td>
-                  <td>
-                    {% if t.recurrence %}
-                      <code class="small">{{ t.recurrence }}</code>
-                    {% else %}
-                      <span class="muted small">—</span>
-                    {% endif %}
-                  </td>
-                  <td>{% if t.is_active %}<span class="pill">Active</span>{% else %}<span class="pill">Inactive</span>{% endif %}</td>
-                  <td class="actions">
-                    <a class="btn small" href="{% url 'orders:edit' t.id %}">Edit</a>
-                    <form method="post" action="{% url 'orders:delete' t.id %}" onsubmit="return confirm('Delete this order?')" style="display:inline;">
-                      {% csrf_token %}
-                      <button class="btn small" type="submit">Delete</button>
-                    </form>
-                  </td>
-                </tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        {% else %}
-          <p class="muted" style="margin-top:.25rem;">No orders yet. Click “New Order”.</p>
-        {% endif %}
-      </section>
-    </main>
-  </body>
-</html>
+    {% if orders %}
+      <table style="margin-top:.75rem;">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th style="width:35%;">Schedule</th>
+            <th>Active</th>
+            <th style="width:180px;">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for t in orders %}
+            <tr>
+              <td>
+                <div style="font-weight:600">{{ t.name }}</div>
+                <div class="muted small">{{ t.description|default:"—" }}</div>
+                <div class="muted small" style="margin-top:.25rem;">
+                  Start: {{ t.start_date }}{% if t.end_date %} · Ends: {{ t.end_date }}{% endif %}
+                </div>
+              </td>
+              <td>
+                {% if t.recurrence %}
+                  <code class="small">{{ t.recurrence }}</code>
+                {% else %}
+                  <span class="muted small">—</span>
+                {% endif %}
+              </td>
+              <td>
+                {% if t.is_active %}
+                  <span class="pill">Active</span>
+                {% else %}
+                  <span class="pill">Inactive</span>
+                {% endif %}
+              </td>
+              <td class="actions">
+                <div class="table-actions">
+                  <a class="btn small" href="{% url 'orders:edit' t.id %}">Edit</a>
+                  <form method="post" action="{% url 'orders:delete' t.id %}"
+                        onsubmit="return confirm('Delete this order?')">
+                    {% csrf_token %}
+                    <button class="btn small" type="submit">Delete</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="muted" style="margin-top:.25rem;">No orders yet. Click “New Order”.</p>
+    {% endif %}
+  </section>
+{% endblock %}

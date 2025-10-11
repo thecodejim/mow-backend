@@ -1,0 +1,11 @@
+<header>
+  <div>
+    <div class="brand">{% block header_brand %}Portal{% endblock %}</div>
+    <div class="muted">{% block header_secondary %}{% if request.user.is_authenticated %}Welcome, {{ request.user.get_username }}{% endif %}{% endblock %}</div>
+  </div>
+  <div style="display:flex; gap:1rem; align-items:center;">
+    {% block header_right %}{% if request.user.is_authenticated %}
+      <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit">Log out</button></form>
+    {% endif %}{% endblock %}
+  </div>
+</header>

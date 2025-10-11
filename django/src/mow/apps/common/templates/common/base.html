@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>{% block title %}App{% endblock %}</title>
+    <style>
+      :root {
+        /* default (overridden by theme blocks) */
+        --bg:#f9fafb; --card:#fff; --text:#111827; --muted:#6b7280; --border:#e5e7eb;
+        --brand:#2563eb; --brand-d:#1e40af; --danger:#ef4444;
+      }
+      {% block brand_vars %}{% endblock %}
+      * { box-sizing:border-box; }
+      body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--text); margin:0; }
+      header { background:var(--card); border-bottom:1px solid var(--border); padding:.75rem 1rem;
+               display:flex; gap:1rem; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:10; }
+      .brand { font-weight:700; letter-spacing:.2px; }
+      .muted { color:var(--muted); font-size:.9rem; }
+      .container { max-width: 1100px; margin:2rem auto; padding:0 1rem; }
+      .card { background:var(--card); border:1px solid var(--border); border-radius:12px; box-shadow:0 4px 12px rgba(0,0,0,.06); padding:1.25rem; }
+      .stack { display:grid; gap:.75rem; }
+      .btn, button { display:inline-flex; align-items:center; justify-content:center; padding:.6rem .9rem; border:none; border-radius:10px;
+                     background:var(--brand); color:#fff; cursor:pointer; text-decoration:none; font-size:.9rem; }
+      .btn:hover, button:hover { background:var(--brand-d); }
+      .btn-secondary { background:#6b7280; color:#fff; }
+      .btn-secondary:hover { background:#4b5563; }
+      .btn-danger { background:var(--danger); }
+      .btn-danger:hover { background:#dc2626; }
+      .pill { display:inline-block; padding:.2rem .5rem; border:1px solid var(--border); border-radius:999px; font-size:.8rem; color:var(--muted); background:#fff; }
+      table { width:100%; border-collapse:collapse; } th,td { padding:.6rem .5rem; border-bottom:1px solid var(--border); text-align:left; }
+      th { color:var(--muted); font-weight:600; font-size:.85rem; }
+      .small { font-size:.85rem; }
+      a.back-link { color:var(--brand); text-decoration:none; font-size:.9rem; }
+      a.back-link:hover { text-decoration:underline; }
+    </style>
+    {% block head %}{% endblock %}
+  </head>
+  <body>
+    {% include "common/_header.html" %}
+    <main class="container">
+      {% block top_back %}{% endblock %}
+      {% block content %}{% endblock %}
+    </main>
+    {% block scripts %}{% endblock %}
+  </body>
+</html>

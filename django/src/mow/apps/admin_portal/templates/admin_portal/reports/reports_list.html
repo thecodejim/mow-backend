@@ -1,93 +1,29 @@
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <title>Reports - Admin Dashboard</title>
-    <style>
-      :root { --bg:#f9fafb; --card:#fff; --text:#111827; --muted:#6b7280; --border:#e5e7eb; --brand:#2563eb; --brand-d:#1e40af; }
-      * { box-sizing: border-box; }
-      body {
-        font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-        background: var(--bg);
-        color: var(--text);
-        margin: 0;
-      }
-      header {
-        background: var(--card);
-        border-bottom: 1px solid var(--border);
-        padding: 0.75rem 1rem;
-        display: flex; gap: 1rem; align-items: center; justify-content: space-between;
-        position: sticky; top: 0; z-index: 10;
-      }
-      .brand { font-weight: 700; letter-spacing: .2px; }
-      .muted { color: var(--muted); font-size: .9rem; }
-      .container { max-width: 1000px; margin: 2rem auto; padding: 0 1rem; }
-      .card {
-        background: var(--card);
-        border: 1px solid var(--border);
-        border-radius: 12px;
-        box-shadow: 0 4px 12px rgba(0,0,0,.06);
-        padding: 1.25rem;
-      }
-      h1 { margin: 0 0 .25rem 0; font-size: 1.5rem; }
-      h2 { margin: 0 0 .75rem 0; font-size: 1.1rem; }
-      button, .btn {
-        display: inline-flex; align-items: center; justify-content: center;
-        padding: .6rem .9rem; border: none; border-radius: 10px;
-        background: var(--brand); color: #fff; cursor: pointer; text-decoration: none;
-        font-size: .9rem;
-      }
-      button:hover, .btn:hover { background: var(--brand-d); }
-      .logout { display: inline-flex; gap: .5rem; align-items: center; }
-      .stack { display: grid; gap: .75rem; }
-      .report-list { display: grid; gap: 1rem; margin-top: 1rem; }
-      .report-item {
-        border: 1px solid var(--border);
-        border-radius: 8px;
-        padding: 1rem;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        transition: border-color 0.2s;
-      }
-      .report-item:hover { border-color: var(--brand); }
-      .report-info h3 { margin: 0 0 .25rem 0; font-size: 1rem; }
-      .report-info p { margin: 0; color: var(--muted); font-size: .85rem; }
-      .back-link { color: var(--brand); text-decoration: none; font-size: .9rem; }
-      .back-link:hover { text-decoration: underline; }
-    </style>
-  </head>
-  <body>
-    <header>
+{% extends "admin_portal/base.html" %}
+{% block title %}Reports - Admin Portal{% endblock %}
+
+{% block top_back %}
+  {% include "common/_back_link.html" with href="/" text="Back to Dashboard" %}
+{% endblock %}
+
+{% block content %}
+  <section class="card">
+    <div style="display:flex; justify-content:space-between; align-items:baseline; gap:.75rem;">
       <div>
-        <div class="brand">Admin Portal</div>
-        <div class="muted">Welcome, {{ request.user.get_username }}</div>
-      </div>
-      <form class="logout" method="post" action="{% url 'logout' %}">
-        {% csrf_token %}
-        <button type="submit" aria-label="Log out">Log out</button>
-      </form>
-    </header>
-
-    <main class="container stack">
-      <div style="margin-bottom: 1rem;">
-        <a href="/" class="back-link">← Back to Dashboard</a>
-      </div>
-
-      <section class="card">
-        <h1>Reports</h1>
+        <h1 style="margin:0 0 .25rem 0; font-size:1.5rem;">Reports</h1>
         <p class="muted">Select a report to view or download.</p>
+      </div>
+    </div>
+  </section>
 
-        <div class="report-list">
-          <div class="report-item">
-            <div class="report-info">
-              <h3>Users Report</h3>
-              <p>Complete list of all users in the system</p>
-            </div>
-            <a class="btn" href="{% url 'user_report' %}">View Report</a>
-          </div>
+  <section class="card" style="margin-top:1rem;">
+    <div style="display:grid; gap:1rem; margin-top:.25rem;">
+      <div style="border:1px solid var(--border); border-radius:8px; padding:1rem; display:flex; justify-content:space-between; align-items:center;">
+        <div>
+          <h3 style="margin:0 0 .25rem 0; font-size:1rem;">Users Report</h3>
+          <p class="muted" style="margin:0; font-size:.9rem;">Complete list of all users in the system</p>
         </div>
-      </section>
-    </main>
-  </body>
-</html>
+        <a class="btn" href="{% url 'user_report' %}">View Report</a>
+      </div>
+    </div>
+  </section>
+{% endblock %}

@@ -105,7 +105,7 @@ caddy-mac-trust: ## Copy caddy root cert into macos keychain (mac only)
 
 .PHONY: dj-test-health-internal dj-test-health-external dj-test-health-denied dj-shell dj-load-test-data dj-test \
         dj-coverage dj-coverage-html dj-coverage-annotate dj-ci-test dj-makemigrations dj-migrate dj-createsuperuser \
-        dj-collectstatic dj-flush dj-openapi
+        dj-collectstatic dj-flush dj-openapi dj-restart
 
 dj-print-env: ## Prints the environment variables for a running django container (dev only)
 	$(DOCKER_COMPOSE_DEV) exec django env
@@ -176,6 +176,9 @@ dj-openapi: ## Generate OpenAPI specs (admin & volunteer) into ./api/
 	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --entrypoint "" \
 		-e DJANGO_SETTINGS_MODULE=mow.settings.dev \
 		django python manage.py generate_openapi
+
+dj-restart: ## Restart only the django service (dev)
+	$(DOCKER_COMPOSE_DEV) restart --no-deps django
 
 # django ruff (scoped to /app)
 

@@ -1,0 +1,4 @@
+{% extends "common/base.html" %}
+{% block brand_vars %}{% include "common/themes/volunteer.css" %}{% endblock %}
+{% block header_brand %}Volunteer Portal{% endblock %}
+{% block header_secondary %}Welcome, {{ request.user.get_username }}{% endblock %}

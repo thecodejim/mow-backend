@@ -1,0 +1,24 @@
+<section class="card">
+  <div style="display:flex; justify-content:space-between; align-items:baseline; gap:.75rem;">
+    <div>
+      <h1 style="margin:0 0 .25rem 0; font-size:1.5rem;">{{ title }}</h1>
+      {% if subtitle %}<p class="muted">{{ subtitle }}</p>{% endif %}
+    </div>
+
+    {# Preferred: pass actions_url + actions_label #}
+    {% if actions_url %}
+      <div class="actions">
+        <a class="btn{% if actions_small %} small{% endif %}" href="{{ actions_url }}">
+          {{ actions_label|default:"+ New" }}
+        </a>
+      </div>
+    {% endif %}
+
+    {# Optional fallback if you injected pre-rendered HTML from the view #}
+    {% if actions_html and not actions_url %}
+      <div class="actions">{{ actions_html|safe }}</div>
+    {% endif %}
+  </div>
+
+  {% block page_extra %}{% endblock %}
+</section>
