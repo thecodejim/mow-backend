@@ -12,8 +12,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 # Install system dependencies
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    # Required for WeasyPrint
-    # TODO may need more dependencies and fonts
+    # Required for WeasyPrint \
     libpango-1.0-0 \
     libpangocairo-1.0-0 \
     libgdk-pixbuf2.0-0 \

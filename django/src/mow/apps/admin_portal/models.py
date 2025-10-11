@@ -87,6 +87,7 @@ class Order(BaseModel):
 
             raise ValidationError({'end_date': 'End date cannot be before start date.'})
 
+    # TODO: move this into selectors?
     def _occurrence_window(
         self, *, from_dt: Optional[datetime] = None, to_dt: Optional[datetime] = None, days_ahead: int = 365
     ) -> tuple[datetime, datetime]:
@@ -105,9 +106,3 @@ class Order(BaseModel):
             to_dt = min(to_dt, hard_stop)
 
         return from_dt, to_dt
-
-    def upcoming_occurrences(self, **kwargs) -> list[datetime]:
-        """Delegate to selector for complex occurrence logic."""
-        from mow.apps.admin_portal.orders.selectors import order_upcoming_occurrences
-
-        return order_upcoming_occurrences(order=self, **kwargs)
