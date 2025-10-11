@@ -15,5 +15,5 @@ class ApplicationError(Exception):
     message: str
     extra: Dict[str, Any] | None = None
 
-    def __str__(self) -> str:  # nice for logs
+    def __str__(self) -> str:
         return self.message

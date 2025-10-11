@@ -58,7 +58,7 @@ class Stop(BaseModel):
         ]
 
     def __str__(self):
-        return f'{self.name} - {self.address}'
+        return f'{self.name}'
 
 
 class Order(BaseModel):
