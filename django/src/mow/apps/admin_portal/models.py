@@ -1,25 +1,26 @@
 from __future__ import annotations
 from datetime import datetime, timedelta, time
-from typing import Iterable, Optional
+from typing import Optional
 
 from django.db import models
+from django.db.models import Q, F
 from django.utils import timezone
 from recurrence.fields import RecurrenceField
+
+from mow.apps.common.models import BaseModel
 
 from django.contrib.auth import get_user_model
 
 User = get_user_model()
 
 
-class Route(models.Model):
+class Route(BaseModel):
     name = models.CharField(max_length=255, blank=True)
     created_by = models.ForeignKey(User, on_delete=models.CASCADE, related_name='routes')
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
 
     # Calculated fields
-    total_distance = models.FloatField(default=0.0, help_text='Total distance in miles')
-    total_duration = models.IntegerField(default=0, help_text='Total duration in minutes')
+    total_distance = models.FloatField(default=0.0, editable=False, help_text='Total distance in miles')
+    total_duration = models.IntegerField(default=0, editable=False, help_text='Total duration in minutes')
 
     class Meta:
         ordering = ['-created_at']
@@ -27,14 +28,10 @@ class Route(models.Model):
     def __str__(self):
         return self.name or f'Route #{self.id}'
 
-    @property
-    def stop_count(self):
-        return self.stops.count()
 
-
-class Stop(models.Model):
-    route = models.ForeignKey(Route, on_delete=models.CASCADE, related_name='stops')
+class Stop(BaseModel):
     name = models.CharField(max_length=255)
+    route = models.ForeignKey(Route, on_delete=models.CASCADE, related_name='stops')
     address = models.CharField(max_length=500)
 
     # Google Maps data
@@ -45,18 +42,28 @@ class Stop(models.Model):
     # Ordering
     order = models.PositiveIntegerField(default=0)
 
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
-
     class Meta:
         ordering = ['route', 'order']
         unique_together = ['route', 'order']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['route', 'order'], name='uniq_stop_route_order'
+            ),
+            models.CheckConstraint(
+                name='lat_range_valid',
+                check=Q(latitude__isnull=True) | Q(latitude__gte=-90.0, latitude__lte=90.0),
+            ),
+            models.CheckConstraint(
+                name='lng_range_valid',
+                check=Q(longitude__isnull=True) | Q(longitude__gte=-180.0, longitude__lte=180.0),
+            ),
+        ]
 
     def __str__(self):
         return f'{self.name} - {self.address}'
 
 
-class Task(models.Model):
+class Order(BaseModel):
     name = models.CharField(max_length=200)
     description = models.TextField(blank=True)
     start_date = models.DateField()
@@ -64,14 +71,22 @@ class Task(models.Model):
     recurrence = RecurrenceField(null=True, blank=True)
     is_active = models.BooleanField(default=True)
 
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
-
     class Meta:
         ordering = ['name']
+        constraints = [
+            models.CheckConstraint(
+                name='end_on_or_after_start_or_null',
+                check=Q(end_date__isnull=True) | Q(end_date__gte=F('start_date')),
+            ),
+        ]
 
     def __str__(self) -> str:
         return self.name
+
+    def clean(self):
+        if self.end_date and self.end_date < self.start_date:
+            from django.core.exceptions import ValidationError
+            raise ValidationError({'end_date': 'End date cannot be before start date.'})
 
     def _occurrence_window(
         self, *, from_dt: Optional[datetime] = None, to_dt: Optional[datetime] = None, days_ahead: int = 365
@@ -92,104 +107,7 @@ class Task(models.Model):
 
         return from_dt, to_dt
 
-    def upcoming_occurrences(
-        self,
-        *,
-        limit: int = 10,
-        from_dt: Optional[datetime] = None,
-        to_dt: Optional[datetime] = None,
-        drop_initial_if_offrule: bool = True,  # optional: see note below
-    ) -> list[datetime]:
-        """
-        Return the next N occurrences >= from_dt (local tz), robust to date-only EXDATEs.
-        Also (optionally) drops a bare start_date that doesn't match any rule weekday.
-        """
-        if not self.is_active or not self.recurrence:
-            return []
-
-        tz = timezone.get_current_timezone()
-
-        # Build window and a stable base_start at local midnight of the task start
-        from_dt, to_dt = self._occurrence_window(from_dt=from_dt, to_dt=to_dt)
-        base_start = timezone.make_aware(datetime.combine(self.start_date, time.min), tz)
-
-        # 1) Expand main occurrences in the target window.
-        occ_iter: Iterable[datetime] = self.recurrence.occurrences(dtstart=base_start, dtend=to_dt)
-
-        # 2) Build an exclusion set of *dates* from EXDATEs only (EXRULEs are applied by occurrences()).
-        ex_dates = set()
-        for ex in getattr(self.recurrence, "exdates", []) or []:
-            if isinstance(ex, datetime):
-                ex_local = timezone.localtime(ex)
-                ex_dates.add(ex_local.date())
-            else:
-                ex_dates.add(ex)
-
-        # exrules (recurring exclusions) – expand them in the same window
-        # for exr in getattr(self.recurrence, 'exrules', []) or []:
-        #     for exdt in exr.between(base_start, to_dt, inc=True):
-        #         ex_dates.add(timezone.localtime(exdt).date())
-
-        # 3) Collect, filtering out anything whose *local date* matches an ex-date.
-        out: list[datetime] = []
-        for dt in occ_iter:
-            if dt < from_dt:
-                continue
-            if timezone.localtime(dt).date() in ex_dates:
-                continue
-            out.append(dt)
-            if len(out) >= limit:
-                break
-
-        # 4) Optionally drop a lone start_date that doesn't match any rule weekday.
-        if drop_initial_if_offrule and out:
-            first = out[0]
-            if first.date() == self.start_date and getattr(self.recurrence, 'rrules', []):
-                # Build allowed weekdays from rules, supporting both byweekday and byday.
-                def extract_weekdays(rule) -> set[int]:
-                    vals = set()
-
-                    # dateutil / recurrence may expose either attr name
-                    bw = getattr(rule, 'byweekday', None)
-                    if bw is None:
-                        bw = getattr(rule, 'byday', None)
-
-                    if bw is None:
-                        # no restriction => all weekdays allowed
-                        return set(range(7))
-
-                    # Normalize to iterable
-                    if isinstance(bw, (int, str)) or getattr(bw, 'weekday', None) is not None:
-                        bw = [bw]
-
-                    for v in bw:
-                        if isinstance(v, int):
-                            vals.add(v % 7)
-                        elif isinstance(v, str):
-                            # Map strings like 'MO','TU','WE','TH','FR','SA','SU'
-                            mapping = {'MO': 0, 'TU': 1, 'WE': 2, 'TH': 3, 'FR': 4, 'SA': 5, 'SU': 6}
-                            vals.add(mapping.get(v.upper(), -1))
-                        else:
-                            # dateutil.rrule weekday object
-                            wd = getattr(v, 'weekday', None)
-                            if wd is not None:
-                                vals.add(int(wd) % 7)
-                    # Filter any unknowns
-                    return {w for w in vals if 0 <= w <= 6}
-
-                allowed_weekdays: set[int] = set()
-                for r in self.recurrence.rrules:
-                    allowed_weekdays |= extract_weekdays(r)
-
-                # If rules impose weekdays and today's weekday isn't allowed, consider dropping,
-                # but keep it if explicitly included via an RDATE for that day.
-                rdate_dates = {
-                    d if not isinstance(d, datetime) else timezone.localtime(d).date()
-                    for d in (getattr(self.recurrence, 'rdates', []) or [])
-                }
-
-                todays_wk = first.weekday()  # 0=Mon .. 6=Sun
-                if allowed_weekdays and todays_wk not in allowed_weekdays and self.start_date not in rdate_dates:
-                    out = out[1:]
-
-        return out
+    def upcoming_occurrences(self, **kwargs) -> list[datetime]:
+        """Delegate to selector for complex occurrence logic."""
+        from mow.apps.admin_portal.orders.selectors import order_upcoming_occurrences
+        return order_upcoming_occurrences(order=self, **kwargs)

@@ -10,32 +10,32 @@ from django.utils import timezone
 from mow.apps.accounts.models import User
 from mow.apps.common.decorators import role_required
 
-from .forms import TaskForm
-from .selectors import task_list, task_upcoming_occurrences, task_month_calendar
-from .services import task_create, task_update, task_delete
+from .forms import OrderForm
+from .selectors import order_list, order_upcoming_occurrences, order_month_calendar
+from .services import order_create, order_update, order_delete
 
 
 @never_cache
 @role_required(User.Role.ADMIN, login_url='/login/')
 @require_http_methods(['GET'])
-def task_list_view(request):
+def order_list_view(request):
     filters = {
         'search': request.GET.get('q', '').strip() or None,
         'is_active': request.GET.get('active', None),
     }
-    tasks = task_list(filters=filters)
-    context = {'tasks': tasks}
-    return render(request, 'admin_portal/tasks/task_list.html', context)
+    orders = order_list(filters=filters)
+    context = {'orders': orders}
+    return render(request, 'admin_portal/orders/order_list.html', context)
 
 
 @never_cache
 @role_required(User.Role.ADMIN, login_url='/login/')
 @require_http_methods(['GET', 'POST'])
-def task_create_view(request):
+def order_create_view(request):
     if request.method == 'POST':
-        form = TaskForm(request.POST)
+        form = OrderForm(request.POST)
         if form.is_valid():
-            task = task_create(
+            order_create(
                 name=form.cleaned_data['name'],
                 description=form.cleaned_data['description'],
                 start_date=form.cleaned_data['start_date'],
@@ -43,24 +43,24 @@ def task_create_view(request):
                 recurrence=form.cleaned_data['recurrence'],
                 is_active=form.cleaned_data['is_active'],
             )
-            messages.success(request, 'Task created.')
-            return redirect('tasks:list')
+            messages.success(request, 'Order created.')
+            return redirect('orders:list')
     else:
-        form = TaskForm()
+        form = OrderForm()
 
-    return render(request, 'admin_portal/tasks/task_form.html', {'form': form, 'mode': 'create'})
+    return render(request, 'admin_portal/orders/order_form.html', {'form': form, 'mode': 'create'})
 
 
 @never_cache
 @role_required(User.Role.ADMIN, login_url='/login/')
 @require_http_methods(['GET', 'POST'])
-def task_edit_view(request, task_id: int):
-    task = get_object_or_404(task_list().model, pk=task_id)
+def order_edit_view(request, order_id: int):
+    order = get_object_or_404(order_list().model, pk=order_id)
     if request.method == 'POST':
-        form = TaskForm(request.POST, instance=task)
+        form = OrderForm(request.POST, instance=order)
         if form.is_valid():
-            task_update(
-                task=task,
+            order_update(
+                order=order,
                 name=form.cleaned_data['name'],
                 description=form.cleaned_data['description'],
                 start_date=form.cleaned_data['start_date'],
@@ -68,13 +68,13 @@ def task_edit_view(request, task_id: int):
                 recurrence=form.cleaned_data['recurrence'],
                 is_active=form.cleaned_data['is_active'],
             )
-            messages.success(request, 'Task updated.')
-            return redirect('tasks:list')
+            messages.success(request, 'Order updated.')
+            return redirect('orders:list')
     else:
-        form = TaskForm(instance=task)
+        form = OrderForm(instance=order)
 
     # Show a quick preview of next 10 dates
-    upcoming = task_upcoming_occurrences(task=task, limit=10)
+    upcoming = order_upcoming_occurrences(order=order, limit=10)
 
     # Parse desired month/year from query params; default to today
     try:
@@ -87,15 +87,15 @@ def task_edit_view(request, task_id: int):
     year = q_year or today.year
     month = q_month or today.month
 
-    cal = task_month_calendar(task=task, year=year, month=month)
+    cal = order_month_calendar(order=order, year=year, month=month)
 
     return render(
         request,
-        'admin_portal/tasks/task_form.html',
+        'admin_portal/orders/order_form.html',
         {
             'form': form,
             'mode': 'edit',
-            'task': task,
+            'order': order,
             'upcoming': upcoming,
             'calendar': cal,  # ← pass to template
         },
@@ -105,8 +105,8 @@ def task_edit_view(request, task_id: int):
 @never_cache
 @role_required(User.Role.ADMIN, login_url='/login/')
 @require_http_methods(['POST'])
-def task_delete_view(request, task_id: int):
-    task = get_object_or_404(task_list().model, pk=task_id)
-    task_delete(task=task)
-    messages.success(request, 'Task deleted.')
-    return redirect('tasks:list')
+def order_delete_view(request, order_id: int):
+    order = get_object_or_404(order_list().model, pk=order_id)
+    order_delete(order=order)
+    messages.success(request, 'Order deleted.')
+    return redirect('orders:list')

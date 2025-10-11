@@ -10,7 +10,7 @@ urlpatterns = [
     path('dj-admin/', admin.site.urls),
     path('reports/', include('mow.apps.admin_portal.reports.urls')),
     path('routes/', include('mow.apps.admin_portal.routes.urls')),
-    path('tasks/', include('mow.apps.admin_portal.tasks.urls')),
+    path('orders/', include('mow.apps.admin_portal.orders.urls')),
     path(
         'jsi18n/',
         JavaScriptCatalog.as_view(packages=['recurrence']),

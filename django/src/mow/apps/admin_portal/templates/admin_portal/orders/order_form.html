@@ -1,7 +1,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8">
-    <title>{% if mode == 'edit' %}Edit Task{% else %}New Task{% endif %} - Admin Dashboard</title>
+    <title>{% if mode == 'edit' %}Edit Order{% else %}New Order{% endif %} - Admin Dashboard</title>
     {% load i18n %}
 
     <!-- 👇 load Django’s JS i18n first so pgettext/gettext are defined -->
@@ -48,14 +48,14 @@
 
     <main class="container stack">
       <div style="margin-bottom: 1rem;">
-        <a href="{% url 'tasks:list' %}" class="back-link">← Back to Tasks</a>
+        <a href="{% url 'orders:list' %}" class="back-link">← Back to Orders</a>
       </div>
 
       <section class="card">
         <div style="display:flex; justify-content: space-between; align-items: baseline; gap:.75rem;">
           <div>
-            <h1>{% if mode == 'edit' %}Edit Task{% else %}New Task{% endif %}</h1>
-            <p class="muted">Define a task and set flexible recurrence rules.</p>
+            <h1>{% if mode == 'edit' %}Edit Order{% else %}New Order{% endif %}</h1>
+            <p class="muted">Define an order and set flexible recurrence rules.</p>
           </div>
         </div>
 
@@ -98,8 +98,8 @@
           </div>
 
           <div style="display:flex; gap:.5rem;">
-            <button type="submit" class="btn">{% if mode == 'edit' %}Save Changes{% else %}Create Task{% endif %}</button>
-            <a href="{% url 'tasks:list' %}" class="btn">Cancel</a>
+            <button type="submit" class="btn">{% if mode == 'edit' %}Save Changes{% else %}Create Order{% endif %}</button>
+            <a href="{% url 'orders:list' %}" class="btn">Cancel</a>
           </div>
         </form>
       </section>

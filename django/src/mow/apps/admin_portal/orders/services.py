@@ -5,11 +5,11 @@ from datetime import date
 from django.db import transaction
 from recurrence import Recurrence
 
-from mow.apps.admin_portal.models import Task
+from mow.apps.admin_portal.models import Order
 
 
 @transaction.atomic
-def task_create(
+def order_create(
     *,
     name: str,
     start_date: date,
@@ -17,8 +17,8 @@ def task_create(
     recurrence: Optional[Recurrence] = None,
     end_date: Optional[date] = None,
     is_active: bool = True,
-) -> Task:
-    return Task.objects.create(
+) -> Order:
+    return Order.objects.create(
         name=name,
         description=description,
         start_date=start_date,
@@ -29,31 +29,31 @@ def task_create(
 
 
 @transaction.atomic
-def task_update(
+def order_update(
     *,
-    task: Task,
+    order: Order,
     name: Optional[str] = None,
     start_date: Optional[date] = None,
     description: Optional[str] = None,
     recurrence: Optional[Recurrence] = None,
     end_date: Optional[date] = None,
     is_active: Optional[bool] = None,
-) -> Task:
+) -> Order:
     if name is not None:
-        task.name = name
+        order.name = name
     if description is not None:
-        task.description = description
+        order.description = description
     if start_date is not None:
-        task.start_date = start_date
-    task.end_date = end_date if end_date is not None else task.end_date
+        order.start_date = start_date
+    order.end_date = end_date if end_date is not None else order.end_date
     if recurrence is not None:
-        task.recurrence = recurrence
+        order.recurrence = recurrence
     if is_active is not None:
-        task.is_active = is_active
-    task.save(update_fields=['name', 'description', 'start_date', 'end_date', 'recurrence', 'is_active', 'updated_at'])
-    return task
+        order.is_active = is_active
+    order.save(update_fields=['name', 'description', 'start_date', 'end_date', 'recurrence', 'is_active', 'updated_at'])
+    return order
 
 
 @transaction.atomic
-def task_delete(*, task: Task) -> None:
-    task.delete()
+def order_delete(*, order: Order) -> None:
+    order.delete()

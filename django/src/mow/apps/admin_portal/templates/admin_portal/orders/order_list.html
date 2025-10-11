@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8">
-    <title>Tasks - Admin Dashboard</title>
+    <title>Orders - Admin Dashboard</title>
     <style>
       :root { --bg:#f9fafb; --card:#fff; --text:#111827; --muted:#6b7280; --border:#e5e7eb; --brand:#2563eb; --brand-d:#1e40af; }
       * { box-sizing: border-box; }
@@ -48,11 +48,11 @@
       <section class="card">
         <div style="display:flex; justify-content: space-between; align-items: baseline; gap:.75rem;">
           <div>
-            <h1>Tasks</h1>
-            <p class="muted">Create tasks with flexible recurrence rules.</p>
+            <h1>Orders</h1>
+            <p class="muted">Create orders with flexible recurrence rules.</p>
           </div>
           <div class="actions">
-            <a class="btn" href="{% url 'tasks:create' %}">New Task</a>
+            <a class="btn" href="{% url 'orders:create' %}">New Order</a>
           </div>
         </div>
 
@@ -61,7 +61,7 @@
           <button type="submit" class="btn small">Search</button>
         </form>
 
-        {% if tasks %}
+        {% if orders %}
           <table>
             <thead>
               <tr>
@@ -72,7 +72,7 @@
               </tr>
             </thead>
             <tbody>
-              {% for t in tasks %}
+              {% for t in orders %}
                 <tr>
                   <td>
                     <div style="font-weight:600">{{ t.name }}</div>
@@ -88,8 +88,8 @@
                   </td>
                   <td>{% if t.is_active %}<span class="pill">Active</span>{% else %}<span class="pill">Inactive</span>{% endif %}</td>
                   <td class="actions">
-                    <a class="btn small" href="{% url 'tasks:edit' t.id %}">Edit</a>
-                    <form method="post" action="{% url 'tasks:delete' t.id %}" onsubmit="return confirm('Delete this task?')" style="display:inline;">
+                    <a class="btn small" href="{% url 'orders:edit' t.id %}">Edit</a>
+                    <form method="post" action="{% url 'orders:delete' t.id %}" onsubmit="return confirm('Delete this order?')" style="display:inline;">
                       {% csrf_token %}
                       <button class="btn small" type="submit">Delete</button>
                     </form>
@@ -99,7 +99,7 @@
             </tbody>
           </table>
         {% else %}
-          <p class="muted" style="margin-top:.25rem;">No tasks yet. Click “New Task”.</p>
+          <p class="muted" style="margin-top:.25rem;">No orders yet. Click “New Order”.</p>
         {% endif %}
       </section>
     </main>

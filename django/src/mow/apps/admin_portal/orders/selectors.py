@@ -1,22 +1,22 @@
 from __future__ import annotations
 from datetime import date, datetime, time, timedelta
 import calendar
-from typing import Optional, Dict, Any
+from typing import Optional, Iterable, Dict, Any
 
 from django.utils import timezone
 
 from django.db.models import QuerySet
 
-from mow.apps.admin_portal.models import Task
+from mow.apps.admin_portal.models import Order
 
 
-def task_list(*, filters: Optional[Dict[str, Any]] = None) -> QuerySet[Task]:
+def order_list(*, filters: Optional[Dict[str, Any]] = None) -> QuerySet[Order]:
     """
-    Return tasks filtered/ordered per filters (thin, predictable).
+    Return orders filtered/ordered per filters (thin, predictable).
     Supported filters: is_active, search, ordering
     """
     filters = filters or {}
-    qs = Task.objects.all()
+    qs = Order.objects.all()
 
     is_active = filters.get('is_active')
     if is_active is not None:
@@ -30,20 +30,111 @@ def task_list(*, filters: Optional[Dict[str, Any]] = None) -> QuerySet[Task]:
     return qs.order_by(ordering)
 
 
-def task_get(*, task_id: int) -> Task:
-    return Task.objects.get(pk=task_id)
+def order_get(*, order_id: int) -> Order:
+    return Order.objects.get(pk=order_id)
 
 
-def task_upcoming_occurrences(*, task: Task, limit: int = 10, from_dt: datetime | None = None) -> list[datetime]:
-    """
-    Let the model figure out a sensible from_dt (midnight) when None.
-    """
-    return task.upcoming_occurrences(limit=limit, from_dt=from_dt)
-
-
-def task_month_calendar(
+def order_upcoming_occurrences(
     *,
-    task: Task,
+    order: Order,
+    limit: int = 10,
+    from_dt: Optional[datetime] = None,
+    to_dt: Optional[datetime] = None,
+    drop_initial_if_offrule: bool = True,
+) -> list[datetime]:
+    """
+    Return the next N occurrences >= from_dt (local tz), robust to date-only EXDATEs.
+    Also (optionally) drops a bare start_date that doesn't match any rule weekday.
+    """
+    if not order.is_active or not order.recurrence:
+        return []
+
+    tz = timezone.get_current_timezone()
+
+    # Build window and a stable base_start at local midnight of the order start
+    from_dt, to_dt = order._occurrence_window(from_dt=from_dt, to_dt=to_dt)
+    base_start = timezone.make_aware(datetime.combine(order.start_date, time.min), tz)
+
+    # 1) Expand main occurrences in the target window.
+    occ_iter: Iterable[datetime] = order.recurrence.occurrences(dtstart=base_start, dtend=to_dt)
+
+    # 2) Build an exclusion set of *dates* from EXDATEs only (EXRULEs are applied by occurrences()).
+    ex_dates = set()
+    for ex in getattr(order.recurrence, "exdates", []) or []:
+        if isinstance(ex, datetime):
+            ex_local = timezone.localtime(ex)
+            ex_dates.add(ex_local.date())
+        else:
+            ex_dates.add(ex)
+
+    # 3) Collect, filtering out anything whose *local date* matches an ex-date.
+    out: list[datetime] = []
+    for dt in occ_iter:
+        if dt < from_dt:
+            continue
+        if timezone.localtime(dt).date() in ex_dates:
+            continue
+        out.append(dt)
+        if len(out) >= limit:
+            break
+
+    # 4) Optionally drop a lone start_date that doesn't match any rule weekday.
+    if drop_initial_if_offrule and out:
+        first = out[0]
+        if first.date() == order.start_date and getattr(order.recurrence, 'rrules', []):
+            # Build allowed weekdays from rules, supporting both byweekday and byday.
+            def extract_weekdays(rule) -> set[int]:
+                vals = set()
+
+                # dateutil / recurrence may expose either attr name
+                bw = getattr(rule, 'byweekday', None)
+                if bw is None:
+                    bw = getattr(rule, 'byday', None)
+
+                if bw is None:
+                    # no restriction => all weekdays allowed
+                    return set(range(7))
+
+                # Normalize to iterable
+                if isinstance(bw, (int, str)) or getattr(bw, 'weekday', None) is not None:
+                    bw = [bw]
+
+                for v in bw:
+                    if isinstance(v, int):
+                        vals.add(v % 7)
+                    elif isinstance(v, str):
+                        # Map strings like 'MO','TU','WE','TH','FR','SA','SU'
+                        mapping = {'MO': 0, 'TU': 1, 'WE': 2, 'TH': 3, 'FR': 4, 'SA': 5, 'SU': 6}
+                        vals.add(mapping.get(v.upper(), -1))
+                    else:
+                        # dateutil.rrule weekday object
+                        wd = getattr(v, 'weekday', None)
+                        if wd is not None:
+                            vals.add(int(wd) % 7)
+                # Filter any unknowns
+                return {w for w in vals if 0 <= w <= 6}
+
+            allowed_weekdays: set[int] = set()
+            for r in order.recurrence.rrules:
+                allowed_weekdays |= extract_weekdays(r)
+
+            # If rules impose weekdays and today's weekday isn't allowed, consider dropping,
+            # but keep it if explicitly included via an RDATE for that day.
+            rdate_dates = {
+                d if not isinstance(d, datetime) else timezone.localtime(d).date()
+                for d in (getattr(order.recurrence, 'rdates', []) or [])
+            }
+
+            todays_wk = first.weekday()  # 0=Mon .. 6=Sun
+            if allowed_weekdays and todays_wk not in allowed_weekdays and order.start_date not in rdate_dates:
+                out = out[1:]
+
+    return out
+
+
+def order_month_calendar(
+    *,
+    order: Order,
     year: int,
     month: int,
 ) -> dict:
@@ -81,31 +172,27 @@ def task_month_calendar(
         next_month, next_year = month + 1, year
 
     # Build window and sets we need (reuse model’s semantics)
-    base_start = timezone.make_aware(datetime.combine(task.start_date, time.min), tz)
+    base_start = timezone.make_aware(datetime.combine(order.start_date, time.min), tz)
     window_start = timezone.make_aware(datetime.combine(first_day, time.min), tz)
     window_end = timezone.make_aware(datetime.combine(last_day + timedelta(days=1), time.min), tz)
 
     # Exclusion dates (local date set) – EXRULES are already applied by occurrences()
     ex_dates = set()
-    for ex in (getattr(task.recurrence, "exdates", []) or []):
+    for ex in (getattr(order.recurrence, "exdates", []) or []):
         if isinstance(ex, datetime):
             ex_dates.add(timezone.localtime(ex).date())
         else:
             ex_dates.add(ex)
 
-    # for exr in getattr(task.recurrence, 'exrules', []) or []:
-    #     for exdt in exr.between(base_start, window_end, inc=True):
-    #         ex_dates.add(timezone.localtime(exdt).date())
-
     # Occurrences in window (before filtering)
     occ_dates = set()
-    if task.is_active and task.recurrence:
-        for dt in task.recurrence.occurrences(dtstart=base_start, dtend=window_end):
+    if order.is_active and order.recurrence:
+        for dt in order.recurrence.occurrences(dtstart=base_start, dtend=window_end):
             if dt >= window_start and dt < window_end:
                 occ_dates.add(timezone.localtime(dt).date())
 
     # Explicit includes (RDATE) should always count as occurrences
-    for rd in getattr(task.recurrence, 'rdates', []) or []:
+    for rd in getattr(order.recurrence, 'rdates', []) or []:
         rd_date = timezone.localtime(rd).date() if isinstance(rd, datetime) else rd
         if first_day <= rd_date <= last_day:
             occ_dates.add(rd_date)
@@ -117,7 +204,7 @@ def task_month_calendar(
     final_occ_dates = {d for d in occ_dates if d not in ex_dates}
 
     # remove start_date if it doesn't match any rule weekday, unless it's explicitly included via RDATE
-    if task.is_active and task.recurrence and first_day <= task.start_date <= last_day:
+    if order.is_active and order.recurrence and first_day <= order.start_date <= last_day:
         # Gather allowed weekdays from rrules (supports byweekday/byday/int/weekday objects)
         def extract_weekdays(rule) -> set[int]:
             vals = set()
@@ -143,18 +230,18 @@ def task_month_calendar(
             return {w for w in vals if 0 <= w <= 6}
 
         allowed_weekdays: set[int] = set()
-        for r in getattr(task.recurrence, 'rrules', []) or []:
+        for r in getattr(order.recurrence, 'rrules', []) or []:
             allowed_weekdays |= extract_weekdays(r)
 
         rdate_dates = {
             (timezone.localtime(rd).date() if isinstance(rd, datetime) else rd)
-            for rd in (getattr(task.recurrence, 'rdates', []) or [])
+            for rd in (getattr(order.recurrence, 'rdates', []) or [])
         }
 
-        if task.start_date in final_occ_dates:
-            wk = task.start_date.weekday()  # 0=Mon..6=Sun
-            if allowed_weekdays and wk not in allowed_weekdays and task.start_date not in rdate_dates:
-                final_occ_dates.discard(task.start_date)
+        if order.start_date in final_occ_dates:
+            wk = order.start_date.weekday()  # 0=Mon..6=Sun
+            if allowed_weekdays and wk not in allowed_weekdays and order.start_date not in rdate_dates:
+                final_occ_dates.discard(order.start_date)
 
     today = timezone.localdate()
 
