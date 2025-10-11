@@ -1,0 +1,206 @@
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>{% if mode == 'edit' %}Edit Task{% else %}New Task{% endif %} - Admin Dashboard</title>
+    {% load i18n %}
+
+    <!-- 👇 load Django’s JS i18n first so pgettext/gettext are defined -->
+    <script src="{% url 'javascript-catalog' %}"></script>
+
+    <!-- now let the widget load its JS/CSS -->
+    {{ form.media }}
+    <style>
+      :root { --bg:#f9fafb; --card:#fff; --text:#111827; --muted:#6b7280; --border:#e5e7eb; --brand:#2563eb; --brand-d:#1e40af; }
+      * { box-sizing: border-box; }
+      body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); margin: 0; }
+      header { background: var(--card); border-bottom: 1px solid var(--border); padding: 0.75rem 1rem; display: flex; gap: 1rem; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 10; }
+      .brand { font-weight: 700; letter-spacing: .2px; }
+      .muted { color: var(--muted); font-size: .9rem; }
+      .container { max-width: 1000px; margin: 2rem auto; padding: 0 1rem; }
+      .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,.06); padding: 1.25rem; }
+      h1 { margin: 0 0 .25rem 0; font-size: 1.5rem; }
+      h2 { margin: 0 0 .75rem 0; font-size: 1.1rem; }
+      button, .btn { display: inline-flex; align-items: center; justify-content: center; padding: .6rem .9rem; border: none; border-radius: 10px; background: var(--brand); color: #fff; cursor: pointer; text-decoration: none; font-size: .9rem; }
+      button:hover, .btn:hover { background: var(--brand-d); }
+      .logout { display: inline-flex; gap: .5rem; align-items: center; }
+      .stack { display: grid; gap: .75rem; }
+      .back-link { color: var(--brand); text-decoration: none; font-size: .9rem; }
+      .back-link:hover { text-decoration: underline; }
+      label { font-weight: 600; font-size: .9rem; display:block; margin-bottom:.25rem; }
+      input[type="text"], input[type="date"], textarea, select { width:100%; padding:.6rem .7rem; border:1px solid var(--border); border-radius:10px; background:#fff; }
+      .row { display:grid; grid-template-columns: 1fr 1fr; gap:1rem; }
+      .muted.small { font-size:.85rem; }
+      .preview { border:1px dashed var(--border); border-radius:12px; padding: .75rem; }
+      .list { margin: .5rem 0 0 0; padding:0; list-style:none; }
+      .list li { padding:.25rem 0; color:#111827; }
+      .recurrence-container { margin-top: .25rem; }
+    </style>
+    {{ form.media }}  {# django-recurrence needs its media if any #}
+  </head>
+  <body>
+    <header>
+      <div>
+        <div class="brand">Admin Portal</div>
+        <div class="muted">Welcome, {{ request.user.get_username }}</div>
+      </div>
+      <form class="logout" method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit">Log out</button></form>
+    </header>
+
+    <main class="container stack">
+      <div style="margin-bottom: 1rem;">
+        <a href="{% url 'tasks:list' %}" class="back-link">← Back to Tasks</a>
+      </div>
+
+      <section class="card">
+        <div style="display:flex; justify-content: space-between; align-items: baseline; gap:.75rem;">
+          <div>
+            <h1>{% if mode == 'edit' %}Edit Task{% else %}New Task{% endif %}</h1>
+            <p class="muted">Define a task and set flexible recurrence rules.</p>
+          </div>
+        </div>
+
+        <form method="post" class="stack">
+          {% csrf_token %}
+          <div>
+            <label for="{{ form.name.id_for_label }}">Name</label>
+            {{ form.name }}
+          </div>
+
+          <div>
+            <label for="{{ form.description.id_for_label }}">Description</label>
+            {{ form.description }}
+          </div>
+
+          <div class="row">
+            <div>
+              <label for="{{ form.start_date.id_for_label }}">Start date</label>
+              {{ form.start_date }}
+            </div>
+            <div>
+              <label for="{{ form.end_date.id_for_label }}">End date <span class="muted small">(optional)</span></label>
+              {{ form.end_date }}
+            </div>
+          </div>
+
+          <div>
+            <label for="{{ form.recurrence.id_for_label }}">Recurrence</label>
+            <div class="recurrence-container">
+              {{ form.recurrence }}
+            </div>
+            <div class="muted small" style="margin-top:.4rem;">
+              Tip: Use “Weekly” for every Tue/Thu, “Monthly” with BYDAY for last weekday, etc.
+            </div>
+          </div>
+
+          <div>
+            <label for="{{ form.is_active.id_for_label }}">Active?</label>
+            {{ form.is_active }}
+          </div>
+
+          <div style="display:flex; gap:.5rem;">
+            <button type="submit" class="btn">{% if mode == 'edit' %}Save Changes{% else %}Create Task{% endif %}</button>
+            <a href="{% url 'tasks:list' %}" class="btn">Cancel</a>
+          </div>
+        </form>
+      </section>
+
+      {% if upcoming %}
+        <section class="card">
+          <h2>Next 10 Occurrences</h2>
+          <div class="preview">
+            <ul class="list">
+              {% for dt in upcoming %}
+                <li>{{ dt|date:"Y-m-d" }} <span class="muted small">({{ dt|date:"D, P T" }})</span></li>
+              {% endfor %}
+            </ul>
+          </div>
+        </section>
+      {% endif %}
+
+        {% if calendar %}
+        <section class="card">
+          <div style="display:flex; justify-content: space-between; align-items: center;">
+            <h2 style="margin:0;">Calendar — {{ calendar.month_name }} {{ calendar.year }}</h2>
+            <div style="display:flex; gap:.5rem;">
+              <a class="btn" href="?year={{ calendar.prev_year }}&month={{ calendar.prev_month }}">← {{ calendar.prev_month }}/{{ calendar.prev_year }}</a>
+              <a class="btn" href="?year={{ calendar.next_year }}&month={{ calendar.next_month }}">{{ calendar.next_month }}/{{ calendar.next_year }} →</a>
+            </div>
+          </div>
+
+          <style>
+            .cal {
+              margin-top: .75rem;
+              display: grid;
+              grid-template-columns: repeat(7, 1fr);
+              gap: .5rem;
+            }
+            .cal .dow {
+              text-align: center;
+              font-weight: 600;
+              color: var(--muted);
+              font-size: .85rem;
+            }
+            .cal .day {
+              border: 1px solid var(--border);
+              background: var(--card);
+              border-radius: 10px;
+              min-height: 72px;
+              padding: .5rem;
+              position: relative;
+            }
+            .cal .day.muted { opacity: .45; }
+            .cal .badge {
+              display:inline-block;
+              font-size:.7rem;
+              padding:.1rem .35rem;
+              border-radius: 999px;
+              border:1px solid var(--border);
+              color: var(--muted);
+              background:#fff;
+              margin-top: .35rem;
+            }
+            .cal .occ { border-color: #10b98166; box-shadow: inset 0 0 0 2px #10b98133; }
+            .cal .ex  { border-color: #ef444466; background: #fee2e233; }
+            .cal .today::after {
+              content: '';
+              position: absolute;
+              top: 6px; right: 6px;
+              width: 8px; height: 8px; border-radius: 999px;
+              background: var(--brand);
+            }
+            .cal .date {
+              font-weight: 600; font-size: .95rem;
+            }
+          </style>
+
+          <div class="cal">
+            <!-- Day-of-week header (Mon..Sun to match Calendar startweekday) -->
+            <div class="dow">Mon</div><div class="dow">Tue</div><div class="dow">Wed</div>
+            <div class="dow">Thu</div><div class="dow">Fri</div><div class="dow">Sat</div><div class="dow">Sun</div>
+
+            {% for week in calendar.weeks %}
+              {% for cell in week %}
+                <div class="day
+                            {% if not cell.is_current_month %} muted{% endif %}
+                            {% if cell.is_occurrence %} occ{% endif %}
+                            {% if cell.is_excluded %} ex{% endif %}
+                            {% if cell.is_today %} today{% endif %}">
+                  <div class="date">{{ cell.date.day }}</div>
+                  {% if cell.is_occurrence and not cell.is_excluded %}
+                    <div class="badge">Occurs</div>
+                  {% elif cell.is_excluded %}
+                    <div class="badge">Excluded</div>
+                  {% endif %}
+                </div>
+              {% endfor %}
+            {% endfor %}
+          </div>
+
+          <p class="muted" style="margin-top:.5rem;">
+            Legend: <span class="badge">Occurs</span> = included by rules; <span class="badge" style="background:#fee2e233;border-color:#ef444466;">Excluded</span> = removed via EXDATE/EXRULE. Dot in corner = today.
+          </p>
+        </section>
+        {% endif %}
+    </main>
+  </body>
+</html>
