@@ -60,7 +60,7 @@ def order_upcoming_occurrences(
 
     # 2) Build an exclusion set of *dates* from EXDATEs only (EXRULEs are applied by occurrences()).
     ex_dates = set()
-    for ex in getattr(order.recurrence, "exdates", []) or []:
+    for ex in getattr(order.recurrence, 'exdates', []) or []:
         if isinstance(ex, datetime):
             ex_local = timezone.localtime(ex)
             ex_dates.add(ex_local.date())
@@ -178,7 +178,7 @@ def order_month_calendar(
 
     # Exclusion dates (local date set) – EXRULES are already applied by occurrences()
     ex_dates = set()
-    for ex in (getattr(order.recurrence, "exdates", []) or []):
+    for ex in getattr(order.recurrence, 'exdates', []) or []:
         if isinstance(ex, datetime):
             ex_dates.add(timezone.localtime(ex).date())
         else:

@@ -17,9 +17,7 @@ def route_list(*, user: User) -> QuerySet[Route]:
 
 def route_list_with_stop_counts() -> QuerySet[Route]:
     """Get all routes with annotated stop counts to avoid N+1 queries."""
-    return Route.objects.annotate(
-        stops_count=Count('stops')
-    ).order_by('-created_at')
+    return Route.objects.annotate(stops_count=Count('stops')).order_by('-created_at')
 
 
 def route_get(*, route_id: int, user: User) -> Optional[Route]:

@@ -46,9 +46,7 @@ class Stop(BaseModel):
         ordering = ['route', 'order']
         unique_together = ['route', 'order']
         constraints = [
-            models.UniqueConstraint(
-                fields=['route', 'order'], name='uniq_stop_route_order'
-            ),
+            models.UniqueConstraint(fields=['route', 'order'], name='uniq_stop_route_order'),
             models.CheckConstraint(
                 name='lat_range_valid',
                 check=Q(latitude__isnull=True) | Q(latitude__gte=-90.0, latitude__lte=90.0),
@@ -86,6 +84,7 @@ class Order(BaseModel):
     def clean(self):
         if self.end_date and self.end_date < self.start_date:
             from django.core.exceptions import ValidationError
+
             raise ValidationError({'end_date': 'End date cannot be before start date.'})
 
     def _occurrence_window(
@@ -110,4 +109,5 @@ class Order(BaseModel):
     def upcoming_occurrences(self, **kwargs) -> list[datetime]:
         """Delegate to selector for complex occurrence logic."""
         from mow.apps.admin_portal.orders.selectors import order_upcoming_occurrences
+
         return order_upcoming_occurrences(order=self, **kwargs)
