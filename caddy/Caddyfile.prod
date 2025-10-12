@@ -113,12 +113,6 @@ admin.{$DOMAIN_NAME} {
 	}
 
 	import security_headers
-	# Loosen X-Frame-Options for admin if it uses iframes
-	# TODO: remove this if not needed
-	header {
-		-X-Frame-Options
-		X-Frame-Options SAMEORIGIN
-	}
 
 	handle_errors {
 		respond "{http.error.status_code} {http.error.status_text}"
