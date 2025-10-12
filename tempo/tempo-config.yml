@@ -15,13 +15,9 @@ ingester:
   max_block_bytes: 1_000_000
   max_block_duration: 5m
 
-# TODO: In prod consider a bit longer block_retention (e.g., 24–72h) if disk allows
 compactor:
   compaction:
-    compaction_window: 1h
-    max_block_bytes: 100_000_000
-    block_retention: 1h
-    compacted_block_retention: 10m
+    block_retention: 7d
 
 storage:
   trace:

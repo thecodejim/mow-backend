@@ -110,6 +110,7 @@ WSGI_APPLICATION = 'mow.wsgi.application'
 # Database - base
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases
 
+# TODO: test that database pooling is working
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
@@ -118,7 +119,6 @@ DATABASES = {
         'PASSWORD': appenv.env('POSTGRES_PASSWORD'),
         'HOST': appenv.env('POSTGRES_HOST'),
         'PORT': appenv.env('POSTGRES_PORT'),
-        # "CONN_MAX_AGE": 0, # required for pooling - may not be - seems to work - TODO: test
         'OPTIONS': {
             'application_name': 'django',
             'sslmode': 'disable',  # ok to not use TLS in single container environment
@@ -261,8 +261,6 @@ CORS_ALLOW_CREDENTIALS = False
 SPECTACULAR_SETTINGS = {
     'TITLE': 'MOW API',
     'VERSION': '1.0.0',
-    # 'SERVE_INCLUDE_SCHEMA': False,
-    # 'COMPONENT_SPLIT_REQUEST': True,
     'SECURITY': [{'BearerAuth': []}],
     'SECURITY_SCHEMES': {'BearerAuth': {'type': 'http', 'scheme': 'bearer', 'bearerFormat': 'JWT'}},
 }

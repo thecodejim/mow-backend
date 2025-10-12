@@ -155,7 +155,6 @@ dj-test-health-denied: ## Test that django health check is properly denied
 dj-shell: ## Open shell in django container (dev only)
 	$(DOCKER_COMPOSE_DEV) exec django bash
 
-# TODO: create test data and test
 dj-load-test-data: ## Searches for and loads the contents of the named fixture into the django database (dev only)
 	$(DOCKER_COMPOSE_DEV) exec django python manage.py loaddata /test-data/dj_test_data.json
 
@@ -197,9 +196,8 @@ dj-collectstatic: ## Collect django static files (dev only)
 dj-flush: ## Flushes the django database (removes all records) (dev only) Warning: all data will be deleted from the database!
 	$(DOCKER_COMPOSE_DEV) exec django python manage.py flush --noinput
 
-# TODO: pass in prod settings?
 dj-openapi: ## Generate OpenAPI specs (admin & volunteer) into ./api/
-	$(DJ_RUN_NO_DEPS) -e DJANGO_SETTINGS_MODULE=mow.settings.dev django python manage.py generate_openapi
+	$(DJ_RUN_NO_DEPS) -e DJANGO_SETTINGS_MODULE=mow.settings.prod django python manage.py generate_openapi
 
 dj-restart: ## Restart only the django service (dev)
 	$(DOCKER_COMPOSE_DEV) restart --no-deps django
