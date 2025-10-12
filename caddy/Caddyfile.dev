@@ -1,5 +1,3 @@
-# TODO: Caddyfile input is not formatted; run 'caddy fmt --overwrite' to fix inconsistencies
-
 # Development Caddyfile
 # Serves multiple local sites with automatic HTTPS
 {
@@ -14,8 +12,8 @@
 localhost {
 	tls internal
 
-    @health path /health
-    respond @health 200
+	@health path /health
+	respond @health 200
 
 	root * /srv/main
 	file_server
@@ -28,20 +26,20 @@ localhost {
 
 # Ingest endpoint for mobile apps and other clients
 ingest.localhost {
-    tls internal
-    encode zstd gzip
+	tls internal
+	encode zstd gzip
 
-    # TODO: ensure these headers are never logged! (they are not now)
+	# Warning!: ensure these headers are never logged! (they are not now)
 
-    # Match requests that are NOT properly authenticated
-    @deny not header Authorization "Bearer {env.OTEL_WRITE_TOKEN}"
-    
-    # Immediately reject them with a 401 Unauthorized
-    respond @deny 401
+	# Match requests that are NOT properly authenticated
+	@deny not header Authorization "Bearer {env.OTEL_WRITE_TOKEN}"
 
-    # For all other (valid) requests, strip the prefix and proxy to the collector
-    uri strip_prefix /otlp
-    reverse_proxy otelcol:4318
+	# Immediately reject them with a 401 Unauthorized
+	respond @deny 401
+
+	# For all other (valid) requests, strip the prefix and proxy to the collector
+	uri strip_prefix /otlp
+	reverse_proxy otelcol:4318
 }
 
 # Admin portal (Django app)
@@ -66,22 +64,22 @@ admin.localhost {
 
 # Consumer portal (Django app)
 portal.localhost {
-    tls internal
-    encode zstd gzip
+	tls internal
+	encode zstd gzip
 
-    # Static files first (collected-static mount)
-    handle /static/* {
-        root * /srv
-        file_server
-    }
+	# Static files first (collected-static mount)
+	handle /static/* {
+		root * /srv
+		file_server
+	}
 
-    handle {
-        reverse_proxy django:8000
-    }
+	handle {
+		reverse_proxy django:8000
+	}
 
-    handle_errors {
-        respond "{http.error.status_code} {http.error.status_text}"
-    }
+	handle_errors {
+		respond "{http.error.status_code} {http.error.status_text}"
+	}
 }
 
 # Developer documentation
@@ -129,11 +127,10 @@ prometheus.localhost {
 	reverse_proxy prometheus:9090
 }
 
-
 # Alternative port-based access (for localhost:8080, etc.)
 :8080 {
-    @health path /health
-    respond @health 200
+	@health path /health
+	respond @health 200
 
 	root * /srv/main
 	file_server
@@ -152,14 +149,14 @@ prometheus.localhost {
 }
 
 :8082 {
-    handle /static/* {
-        root * /srv
-        file_server
-    }
+	handle /static/* {
+		root * /srv
+		file_server
+	}
 
-    handle {
-        reverse_proxy django:8000
-    }
+	handle {
+		reverse_proxy django:8000
+	}
 }
 
 :8083 {

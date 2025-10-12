@@ -106,6 +106,29 @@ caddy-mac-trust: ## Copy caddy root cert into macos keychain (mac only)
 	@sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain $(CA_LOCAL)
 	@echo "✅ Trusted Caddy local CA on macOS"
 
+# caddyfile formatting
+
+CADDY_IMAGE ?= caddy:2.10.2-alpine
+CADDY_DIR   ?= ./caddy
+
+.PHONY: caddy-format-dev caddy-format-prod caddy-format caddy-format-check
+
+caddy-format-dev:  ## Format ./caddy/Caddyfile.dev in place
+	@docker run --rm -v "$(PWD)/$(CADDY_DIR):/work" -w /work $(CADDY_IMAGE) \
+		caddy fmt --overwrite Caddyfile.dev
+
+caddy-format-prod: ## Format ./caddy/Caddyfile.prod in place
+	@docker run --rm -v "$(PWD)/$(CADDY_DIR):/work" -w /work $(CADDY_IMAGE) \
+		caddy fmt --overwrite Caddyfile.prod
+
+caddy-format: ## Format both dev & prod Caddyfiles
+	@$(MAKE) caddy-format-dev
+	@$(MAKE) caddy-format-prod
+
+caddy-format-check: ## Check formatting (no changes; exits non-zero if would reformat)
+	@docker run --rm -v "$(PWD)/$(CADDY_DIR):/work" -w /work $(CADDY_IMAGE) \
+		sh -c 'caddy fmt --diff Caddyfile.dev && caddy fmt --diff Caddyfile.prod'
+
 # django
 
 .PHONY: dj-test-health-internal dj-test-health-external dj-test-health-denied dj-shell dj-load-test-data dj-test \

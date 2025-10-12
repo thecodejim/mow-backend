@@ -1,5 +1,3 @@
-# TODO: Caddyfile input is not formatted; run 'caddy fmt --overwrite' to fix inconsistencies
-
 # TODO: consider rate limits for all health check and metrics endpoints
 
 # TODO: Consider a global Caddy IP-based limit for sensitive routes
@@ -29,7 +27,7 @@
 		X-Content-Type-Options nosniff
 		X-Frame-Options DENY
 		Referrer-Policy strict-origin-when-cross-origin
-                Permissions-Policy "geolocation=(), microphone=(), camera=()"
+		Permissions-Policy "geolocation=(), microphone=(), camera=()"
 
 		#
 		# TODO: Change this once we are sure tls works correctly.
@@ -44,10 +42,10 @@
 
 		#
 		# Global CSP (adjust to your needs; consider nonces for inline scripts) - override if needed
-        #
+		#
 		# TODO: Tune this once we are up and running
-        #
-        #
+		#
+		#
 		Content-Security-Policy "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none';"
 	}
 }
@@ -62,17 +60,17 @@
 
 # Internal-only metrics endpoint on the same port as dev
 :2019 {
-  # Optional defense-in-depth if this ever gets accidentally published:
-  @not_private not remote_ip 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7
-  respond @not_private 403
+	# Optional defense-in-depth if this ever gets accidentally published:
+	@not_private not remote_ip 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7
+	respond @not_private 403
 
-  metrics
+	metrics
 }
 
 # Main site
 {$DOMAIN_NAME}, www.{$DOMAIN_NAME} {
-    @health path /health
-    respond @health 200
+	@health path /health
+	respond @health 200
 
 	root * /srv/main
 	file_server
@@ -111,7 +109,7 @@ admin.{$DOMAIN_NAME} {
 		health_uri /health/
 		health_interval 30s
 		health_timeout 5s
-        header_up X-Health-Token {$HEALTH_CHECK_TOKEN}
+		header_up X-Health-Token {$HEALTH_CHECK_TOKEN}
 	}
 
 	import security_headers
@@ -131,33 +129,33 @@ admin.{$DOMAIN_NAME} {
 
 # Consumer portal
 portal.{$DOMAIN_NAME} {
-    encode zstd gzip
+	encode zstd gzip
 
-    # Never expose health publicly
-    @health path /health*
-    respond @health 403
+	# Never expose health publicly
+	@health path /health*
+	respond @health 403
 
-    handle /static/* {
-        root * /srv
-        file_server
-        # Django collectstatic produces versioned files when using ManifestStaticFilesStorage or similar
-        header Cache-Control "public, max-age=31536000, immutable"
-    }
+	handle /static/* {
+		root * /srv
+		file_server
+		# Django collectstatic produces versioned files when using ManifestStaticFilesStorage or similar
+		header Cache-Control "public, max-age=31536000, immutable"
+	}
 
-    reverse_proxy django:8000 {
-        health_uri /health/
-        health_interval 30s
-        health_timeout 5s
-        header_up X-Health-Token {$HEALTH_CHECK_TOKEN}
-    }
+	reverse_proxy django:8000 {
+		health_uri /health/
+		health_interval 30s
+		health_timeout 5s
+		header_up X-Health-Token {$HEALTH_CHECK_TOKEN}
+	}
 
-    import security_headers
+	import security_headers
 
-    handle_errors {
-        respond "{http.error.status_code} {http.error.status_text}"
-    }
+	handle_errors {
+		respond "{http.error.status_code} {http.error.status_text}"
+	}
 
-    import json_logging
+	import json_logging
 }
 
 # Developer documentation
@@ -200,7 +198,7 @@ api.developer.{$DOMAIN_NAME} {
 grafana.{$DOMAIN_NAME} {
 	encode zstd gzip
 
-    # TODO: consider making this internal network only
+	# TODO: consider making this internal network only
 
 	reverse_proxy grafana:3000 {
 		health_uri /api/health
@@ -221,7 +219,7 @@ grafana.{$DOMAIN_NAME} {
 prometheus.{$DOMAIN_NAME} {
 	encode zstd gzip
 
-    # TODO: consider making this internal network only
+	# TODO: consider making this internal network only
 
 	basicauth /* {
 		{$PROMETHEUS_USER} {$PROMETHEUS_PASSWORD_HASH}
