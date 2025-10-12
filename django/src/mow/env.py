@@ -178,7 +178,7 @@ def validate_production_settings():
         if SQL_DEBUG:
             errors.append('SQL_DEBUG must be False in production')
 
-        if not ALLOWED_HOSTS or ALLOWED_HOSTS == ['*'] or ALLOWED_HOSTS == ['change-me-in-production']:
+        if not ALLOWED_HOSTS or ALLOWED_HOSTS == ['*'] or 'change-me-in-production' in ALLOWED_HOSTS:
             errors.append('ALLOWED_HOSTS must be set to specific domains in production')
 
         if 'change-me-in-production' in env('DATABASE_URL', ''):
@@ -194,8 +194,15 @@ def validate_production_settings():
         #            errors.append("Email backend should not be console in production")
 
         # Warnings (non-critical but should be addressed)
+
         if env('CORS_ALLOW_ALL_ORIGINS', False):
             warnings.append('CORS_ALLOW_ALL_ORIGINS is True - consider restricting in production')
+
+        if not get_list('CORS_ALLOWED_ORIGINS', []):
+            warnings.append('CORS_ALLOWED_ORIGINS is empty; set trusted frontends')
+
+        if not get_list('CSRF_TRUSTED_ORIGINS', []):
+            warnings.append('CSRF_TRUSTED_ORIGINS is empty; set https://admin..., https://portal...')
 
     if errors:
         raise EnvironmentError('Production configuration errors:\n' + '\n'.join(f'  ✗ {e}' for e in errors))

@@ -4,11 +4,12 @@ from django.utils.deprecation import MiddlewareMixin
 
 import mow.env as env
 
-PORTAL_HOSTS = {
-    # host_without_port: urlconf_module_path
-    env.PORTAL_DOMAIN: 'mow.apps.volunteer_portal.urls',
-    env.ADMIN_DOMAIN: 'mow.apps.admin_portal.urls',
-}
+DOMAINS = {}
+if env.PORTAL_DOMAIN:
+    DOMAINS[env.PORTAL_DOMAIN.lower()] = 'mow.apps.volunteer_portal.urls'
+if env.ADMIN_DOMAIN:
+    DOMAINS[env.ADMIN_DOMAIN.lower()] = 'mow.apps.admin_portal.urls'
+PORTAL_HOSTS = DOMAINS
 
 
 class HostRouterMiddleware(MiddlewareMixin):
