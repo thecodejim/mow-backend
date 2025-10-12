@@ -44,5 +44,5 @@ keepalive = 5
 max_requests = 0
 max_requests_jitter = 0
 
-# Trust X-Forwarded-* from the reverse proxy in dev only!
+# Trust X-Forwarded-* from the reverse proxy
 forwarded_allow_ips = '*'

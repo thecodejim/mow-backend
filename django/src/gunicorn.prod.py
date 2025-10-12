@@ -44,6 +44,6 @@ keepalive = 5
 max_requests = int(os.getenv('GUNICORN_MAX_REQUESTS', '2000'))
 max_requests_jitter = int(os.getenv('GUNICORN_MAX_REQUESTS_JITTER', '200'))
 
-# Trust headers only from our reverse proxy, Caddy.
-# In a Docker network, Gunicorn can resolve the service name "caddy"
-forwarded_allow_ips = 'caddy'
+# Trust X-Forwarded-* from the reverse proxy
+# ok in prod because we are sure only caddy can reach django
+forwarded_allow_ips = '*'

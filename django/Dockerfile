@@ -86,6 +86,11 @@ COPY --chown=appuser:appuser ./src/requirements /app/requirements
 RUN pip install --upgrade pip && \
     pip install -r /app/requirements/prod.txt
 
+# Remove ONLY build dependencies, keep runtime libraries
+RUN apt-get purge -y gcc libpq-dev \
+    && apt-get autoremove -y \
+    && rm -rf /var/lib/apt/lists/*
+
 # Now copy the rest of the app (ensure .dockerignore excludes secrets)
 COPY --chown=appuser:appuser ./src /app/
 

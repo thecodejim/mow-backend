@@ -2,6 +2,7 @@
 # Usage: docker compose -f docker-compose.base.yml -f docker-compose.prod.yml up
 
 # TODO: Keep a systemd unit that runs docker compose up -d and restarts on failure
+# TODO: Consider resource limits if needed
 
 x-django-one-shot: &django-one-shot
   build:
@@ -100,9 +101,11 @@ services:
     restart: unless-stopped
 
   loki:
+    ports: []   # remove host exposure in prod
     restart: unless-stopped
 
   tempo:
+    ports: []   # remove host exposure in prod
     restart: unless-stopped
 
   grafana:

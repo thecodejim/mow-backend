@@ -155,9 +155,10 @@ portal.{$DOMAIN_NAME} {
 # Developer documentation
 developer.{$DOMAIN_NAME} {
 	# GitHub webhook for docs
+	# TODO: consider rate limit and / or ip white list
 	@ghwebhook path /hooks/github
 	handle @ghwebhook {
-		reverse_proxy docs-builder:8001
+		reverse_proxy mkdocs:8001
 	}
 
 	root * /srv/developer

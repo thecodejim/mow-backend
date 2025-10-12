@@ -39,6 +39,40 @@ services:
       - ./supercronic/crontab:/etc/crontab:ro
       - ./supercronic/scripts:/scripts:ro
 
+  otelcol:
+    ports:
+      - "8889:8889"     # DEV ONLY - so you can see it; remove in prod override
+      - "4318:4318"     # DEV ONLY - OTLP/HTTP test
+      - "4317:4317"     # DEV ONLY - OTLP/gRPC test
+
+  prometheus:
+    ports:
+      - "9090:9090"
+
+  loki:
+    ports:
+      - "3100:3100"
+
+  tempo:
+    ports:
+      - "3200:3200"
+
+  grafana:
+    ports:
+      - "3000:3000"
+
+  postgres-exporter:
+    ports:
+      - "9187:9187"
+
+  redis-exporter:
+    ports:
+      - "9121:9121"
+
+  mkdocs:
+    ports:
+      - "8001:8001"
+
   # ===================
   # Development Tools
   # ===================

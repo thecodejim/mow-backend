@@ -166,10 +166,6 @@ services:
       - ./otelcol/otel-collector-config.yml:/etc/otelcol/otel-collector-config.yml:ro
       # Host Docker logs (read-only) for filelog receiver:
       - /var/lib/docker/containers:/var/lib/docker/containers:ro
-    ports:
-      - "8889:8889"     # DEV ONLY - so you can see it; remove in prod override
-      - "4318:4318"     # DEV ONLY - OTLP/HTTP test
-      - "4317:4317"     # DEV ONLY - OTLP/gRPC test
     networks:
       - backend
       - monitoring
@@ -191,8 +187,6 @@ services:
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus_data:/prometheus
-    ports:
-      - "9090:9090"
     networks:
       - monitoring
       - backend
@@ -204,8 +198,6 @@ services:
   # Logs Aggregation
   loki:
     image: grafana/loki:3.5.5
-    ports:
-      - "3100:3100"
     volumes:
       - ./loki/loki-config.yml:/etc/loki/loki-config.yml:ro
       - loki_data:/loki
@@ -221,8 +213,6 @@ services:
     volumes:
       - ./tempo/tempo-config.yml:/etc/tempo/tempo-config.yml:ro
       - tempo_data:/var/tempo
-    ports:
-      - "3200:3200"
     networks:
       - monitoring
     logging: *logging
@@ -247,8 +237,6 @@ services:
     volumes:
       - grafana_data:/var/lib/grafana
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
-    ports:
-      - "3000:3000"
     depends_on:
       postgres:
         condition: service_healthy
@@ -278,8 +266,6 @@ services:
       DATA_SOURCE_NAME: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${POSTGRES_HOST:-postgres}:${POSTGRES_PORT:-5432}/${POSTGRES_DB}?sslmode=disable"
     volumes:
       - ./postgres-exporter/postgres-exporter.yml:/etc/postgres_exporter.yml:ro
-    ports:
-      - "9187:9187"
     networks:
       - backend
       - monitoring
@@ -292,8 +278,6 @@ services:
     image: oliver006/redis_exporter:v1.77.0
     environment:
       REDIS_ADDR: "redis://redis:6379"
-    ports:
-      - "9121:9121"
     networks:
       - backend
       - monitoring
@@ -321,8 +305,6 @@ services:
     volumes:
       - docs_developer:/out/developer
       - docs_api:/out/api
-    ports:
-      - "8001:8001"
     networks:
       - backend
     depends_on:

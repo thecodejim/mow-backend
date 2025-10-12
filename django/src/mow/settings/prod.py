@@ -8,6 +8,8 @@ from mow.env import (
     get_list,
 )
 
+# TODO: consider compressing static files in prod
+
 # Validate production config on import
 validate_production_settings()
 
