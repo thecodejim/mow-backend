@@ -113,6 +113,9 @@ services:
       AWS_NAT_GATEWAY_IPS: ${AWS_NAT_GATEWAY_IPS}
       GOOGLE_MAPS_BROWSER_API_KEY: ${GOOGLE_MAPS_BROWSER_API_KEY}
       GOOGLE_MAPS_SERVER_API_KEY: ${GOOGLE_MAPS_SERVER_API_KEY}
+      DOMAIN_NAME: ${DOMAIN_NAME}
+      ADMIN_DOMAIN: ${ADMIN_DOMAIN}
+      PORTAL_DOMAIN: ${PORTAL_DOMAIN}
     depends_on:
       postgres:
         condition: service_healthy

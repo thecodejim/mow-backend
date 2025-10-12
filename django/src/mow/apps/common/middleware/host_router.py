@@ -2,10 +2,12 @@ from typing import Optional
 
 from django.utils.deprecation import MiddlewareMixin
 
+import mow.env as env
+
 PORTAL_HOSTS = {
     # host_without_port: urlconf_module_path
-    'portal.localhost': 'mow.apps.volunteer_portal.urls',  # TODO: pass in urls
-    'admin.localhost': 'mow.apps.admin_portal.urls',
+    env.PORTAL_DOMAIN: 'mow.apps.volunteer_portal.urls',
+    env.ADMIN_DOMAIN: 'mow.apps.admin_portal.urls',
 }
 
 

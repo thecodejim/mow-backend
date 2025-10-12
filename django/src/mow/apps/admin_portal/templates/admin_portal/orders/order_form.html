@@ -9,6 +9,7 @@
   {{ form.media }}
 
   <style>
+    /* ---- Form UX ---- */
     .form-field input[type="text"],
     .form-field input[type="date"],
     .form-field textarea,
@@ -22,250 +23,110 @@
       color: var(--text);
       transition: border-color .15s, box-shadow .15s, background .15s;
     }
+    .form-field textarea { min-height: 120px; resize: vertical; }
+    .form-field label { display:block; font-weight:600; font-size:.95rem; margin-bottom:.4rem; }
 
-    .form-field textarea {
-      min-height: 120px;
-      resize: vertical;
-    }
+    .form-grid { display:grid; grid-template-columns:1fr 1fr; gap:1rem; }
 
-    .form-field label {
-      display: block;
-      font-weight: 600;
-      font-size: .95rem;
-      margin-bottom: .4rem;
-    }
+    /* High-contrast placeholders */
+    .form-field input::placeholder, .form-field textarea::placeholder { color:#4b5563; opacity:1; }
+    /* Empty vs filled background cue */
+    .form-field input[type="text"]:placeholder-shown,
+    .form-field textarea:placeholder-shown { background:#f3f4f6; }
 
-    .form-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 1rem;
-    }
-
-    .form-field input::placeholder,
-    .form-field textarea::placeholder {
-      color: #4b5563;
-      opacity: 1;
-    }
-
+    /* Focus ring */
     .form-field input[type="text"]:focus,
     .form-field input[type="date"]:focus,
     .form-field textarea:focus,
     .form-field select:focus {
       outline: none;
       border-color: var(--brand);
-      box-shadow: 0 0 0 3px rgba(37, 99, 235, .15);
+      box-shadow: 0 0 0 3px rgba(37,99,235,.15);
     }
 
-    .form-field input[type="text"]:placeholder-shown,
-    .form-field textarea:placeholder-shown {
-      background: #f3f4f6;
-    }
+    .form-inline { display:flex; align-items:center; gap:.5rem; }
+    .form-actions { display:flex; gap:.5rem; }
+    .muted.small { font-size:.85rem; }
 
-    .form-inline {
-      display: flex;
-      align-items: center;
-      gap: .5rem;
-    }
-
-    .form-actions {
-      display: flex;
-      gap: .5rem;
-    }
-
-    .muted.small { font-size: .85rem; }
-
-    /* ==== django-recurrence calendar: polish & de-jank ==== */
-
-    /* Container */
+    /* ---- django-recurrence: clamp & tidy the calendar ---- */
     .recurrence-calendar {
-        display: inline-block !important;
-        width: auto !important;
-        max-width: 560px !important;
-        background: #fff;
-        border: 1px solid var(--border);
-        border-radius: 12px;
-        box-shadow: 0 10px 24px rgba(0, 0, 0, .12);
-        padding: .5rem;
-        box-sizing: border-box;
-        z-index: 9999;
+      display:inline-block !important;
+      width:auto !important;
+      max-width:560px !important;
+      background:#fff;
+      border:1px solid var(--border);
+      border-radius:12px;
+      box-shadow:0 10px 24px rgba(0,0,0,.12);
+      padding:.5rem;
+      box-sizing:border-box;
+      z-index:9999;
     }
-
-    /* Remove ALL borders from tables by default */
     .recurrence-calendar table,
-    .recurrence-calendar table * {
-        border: none !important;
-    }
-
-    /* Make every internal table behave consistently */
+    .recurrence-calendar table * { border:none !important; }
     .recurrence-calendar table {
-        border-collapse: collapse !important;
-        border-spacing: 0 !important;
-        width: 100% !important;
-        table-layout: fixed !important;
+      border-collapse:collapse !important; border-spacing:0 !important;
+      width:100% !important; table-layout:fixed !important;
     }
-
-    /* Header rows (year/month/controls) - force full width */
-    .recurrence-calendar .calendar-top tr,
-    .recurrence-calendar .month-row tr {
-        display: block !important;
-        width: 100% !important;
+    .recurrence-calendar .calendar-top, .recurrence-calendar .month-row {
+      border-bottom:1px solid var(--border) !important; margin-bottom:.5rem;
     }
-
-    .recurrence-calendar .calendar-top td,
-    .recurrence-calendar .month-row td {
-        display: inline-block !important;
-        border: 0 !important;
-        background: transparent !important;
-        padding: .5rem .35rem !important;
-        height: auto !important;
-        line-height: 1.2 !important;
-        white-space: nowrap;
-        vertical-align: middle !important;
-    }
-
-    /* Center the month/year display */
-    .recurrence-calendar .calendar-top td:nth-child(2),
-    .recurrence-calendar .month-row td:nth-child(2) {
-        flex: 1;
-        text-align: center !important;
-        font-weight: 600;
-        font-size: 1.1rem;
-    }
-
-    /* Navigation buttons */
-    .recurrence-calendar .calendar-top a,
-    .recurrence-calendar .month-row a {
-        display: inline-flex !important;
-        align-items: center;
-        justify-content: center;
-        width: 2rem;
-        height: 2rem;
-        border-radius: 6px;
-        transition: background .2s;
-    }
-
-    .recurrence-calendar .calendar-top a:hover,
-    .recurrence-calendar .month-row a:hover {
-        background: #f3f4f6 !important;
-    }
-
-    /* Divider line under header */
-    .recurrence-calendar .calendar-top,
-    .recurrence-calendar .month-row {
-        border-bottom: 1px solid var(--border) !important;
-        margin-bottom: .5rem;
-    }
-
-    /* Day headers (S M T W T F S) */
     .recurrence-calendar thead th {
-        padding: .5rem !important;
-        text-align: center !important;
-        font-size: .85rem !important;
-        font-weight: 600 !important;
-        color: #6b7280 !important;
-        background: transparent !important;
+      padding:.5rem !important; text-align:center !important;
+      font-size:.85rem !important; font-weight:600 !important; color:#6b7280 !important;
+      background:transparent !important;
     }
-
-    /* Day cells */
     .recurrence-calendar tbody td {
-        padding: .5rem !important;
-        text-align: center !important;
-        font-size: .95rem !important;
-        border: 1px solid #e5e7eb !important;
-        border-right: 0 !important;
-        border-bottom: 0 !important;
-        cursor: pointer;
-        transition: background .15s;
+      padding:.5rem !important; text-align:center !important; font-size:.95rem !important;
+      border:1px solid #e5e7eb !important; border-right:0 !important; border-bottom:0 !important;
+      cursor:pointer; transition:background .15s;
     }
-
-    /* Add right border to last column */
-    .recurrence-calendar tbody td:last-child {
-        border-right: 1px solid #e5e7eb !important;
-    }
-
-    /* Add bottom border to last row */
-    .recurrence-calendar tbody tr:last-child td {
-        border-bottom: 1px solid #e5e7eb !important;
-    }
-
-    /* First column gets left border */
-    .recurrence-calendar tbody td:first-child {
-        border-left: 1px solid #e5e7eb !important;
-    }
-
-    /* First row gets top border */
-    .recurrence-calendar tbody tr:first-child td {
-        border-top: 1px solid #e5e7eb !important;
-    }
-
-    /* Hover state */
-    .recurrence-calendar tbody td:not(.noday):hover {
-        background: #f9fafb !important;
-    }
-
-    /* Selected/active day */
+    .recurrence-calendar tbody td:last-child { border-right:1px solid #e5e7eb !important; }
+    .recurrence-calendar tbody tr:last-child td { border-bottom:1px solid #e5e7eb !important; }
+    .recurrence-calendar tbody td:first-child { border-left:1px solid #e5e7eb !important; }
+    .recurrence-calendar tbody tr:first-child td { border-top:1px solid #e5e7eb !important; }
+    .recurrence-calendar tbody td:not(.noday):hover { background:#f9fafb !important; }
     .recurrence-calendar tbody td.selected,
-    .recurrence-calendar tbody td.active {
-        background: #3b82f6 !important;
-        color: #fff !important;
-        font-weight: 600 !important;
-    }
-
-    /* Inactive/empty cells */
-    .recurrence-calendar .noday,
-    .recurrence-calendar .inactive {
-        background: #f9fafb !important;
-        color: #d1d5db !important;
-        cursor: default !important;
-    }
-
-    /* Today indicator */
-    .recurrence-calendar .today {
-        background: #dbeafe !important;
-        font-weight: 600 !important;
-    }
-
-    /* Month/Year selects */
-    .recurrence-calendar .month select,
-    .recurrence-calendar .year select {
-        width: auto !important;
-        padding: .3rem .5rem !important;
-        border: 1px solid #e5e7eb !important;
-        border-radius: 6px;
-        background: #fff;
+    .recurrence-calendar tbody td.active { background:#3b82f6 !important; color:#fff !important; font-weight:600 !important; }
+    .recurrence-calendar .noday, .recurrence-calendar .inactive { background:#f9fafb !important; color:#d1d5db !important; cursor:default !important; }
+    .recurrence-calendar .today { background:#dbeafe !important; font-weight:600 !important; }
+    .recurrence-calendar .month select, .recurrence-calendar .year select {
+      width:auto !important; padding:.3rem .5rem !important; border:1px solid #e5e7eb !important; border-radius:6px; background:#fff;
     }
   </style>
 {% endblock %}
 
 {% block top_back %}
+  {% url 'orders:list' as orders_list_url %}
   {% include "common/_back_link.html" with href=orders_list_url text="Back to Orders" %}
 {% endblock %}
 
 {% block content %}
-  {# Unified page header (title + subtitle) #}
-  {% if mode == 'edit' %}
-    {% include "common/_page_header.html" with title="Edit Order" subtitle="Define an order and set flexible recurrence rules." %}
-  {% else %}
-    {% include "common/_page_header.html" with title="New Order" subtitle="Define an order and set flexible recurrence rules." %}
-  {% endif %}
+  {# Inline page header to avoid partial expecting actions_html #}
+  <section class="card">
+    <div style="display:flex; justify-content:space-between; align-items:baseline; gap:.75rem;">
+      <div>
+        <h1 style="margin:0 0 .25rem 0; font-size:1.5rem;">
+          {% if mode == 'edit' %}Edit Order{% else %}New Order{% endif %}
+        </h1>
+        <p class="muted">Define an order and set flexible recurrence rules.</p>
+      </div>
+    </div>
+  </section>
 
   <section class="card" style="margin-top:1rem;">
     <form method="post" class="stack" novalidate>
       {% csrf_token %}
 
-      {# Field: Name #}
       <div class="form-field">
         <label for="{{ form.name.id_for_label }}">Name</label>
         {{ form.name }}
       </div>
 
-      {# Field: Description #}
       <div class="form-field">
         <label for="{{ form.description.id_for_label }}">Description</label>
         {{ form.description }}
       </div>
 
-      {# Start / End dates in two-column grid #}
       <div class="form-grid">
         <div class="form-field">
           <label for="{{ form.start_date.id_for_label }}">Start date</label>
@@ -277,7 +138,6 @@
         </div>
       </div>
 
-      {# Recurrence widget (kept exactly so it works with django-recurrence) #}
       <div class="form-field">
         <label for="{{ form.recurrence.id_for_label }}">Recurrence</label>
         <div class="recurrence-container" style="margin-top:.25rem;">
@@ -288,7 +148,6 @@
         </div>
       </div>
 
-      {# Active? #}
       <div class="form-field">
         <div class="form-inline">
           {{ form.is_active }}
@@ -296,7 +155,6 @@
         </div>
       </div>
 
-      {# Actions #}
       <div class="form-actions">
         <button type="submit" class="btn">
           {% if mode == 'edit' %}Save Changes{% else %}Create Order{% endif %}
@@ -313,8 +171,7 @@
         <ul class="list" style="margin:.5rem 0 0 0; padding:0; list-style:none;">
           {% for dt in upcoming %}
             <li style="padding:.25rem 0; color:#111827;">
-              {{ dt|date:"Y-m-d" }}
-              <span class="muted small">({{ dt|date:"D, P T" }})</span>
+              {{ dt|date:"Y-m-d" }} <span class="muted small">({{ dt|date:"D, P T" }})</span>
             </li>
           {% endfor %}
         </ul>
@@ -333,7 +190,7 @@
       </div>
 
       <style>
-        .cal { margin-top:.75rem; display:grid; grid-template-columns:repeat(7, 1fr); gap:.5rem; }
+        .cal { margin-top:.75rem; display:grid; grid-template-columns:repeat(7,1fr); gap:.5rem; }
         .cal .dow { text-align:center; font-weight:600; color:var(--muted); font-size:.85rem; }
         .cal .day { border:1px solid var(--border); background:var(--card); border-radius:10px; min-height:72px; padding:.5rem; position:relative; }
         .cal .day.muted { opacity:.45; }
@@ -367,8 +224,7 @@
       </div>
 
       <p class="muted" style="margin-top:.5rem;">
-        Legend: <span class="badge">Occurs</span> = included by rules; <span class="badge" style="background:#fee2e233;border-color:#ef444466;">Excluded</span> = removed via EXDATE/EXRULE.
-        Dot in corner = today.
+        Legend: <span class="badge">Occurs</span> = included by rules; <span class="badge" style="background:#fee2e233;border-color:#ef444466;">Excluded</span> = removed via EXDATE/EXRULE. Dot in corner = today.
       </p>
     </section>
   {% endif %}

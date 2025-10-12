@@ -71,9 +71,6 @@ services:
       CORS_ALLOW_ALL_ORIGINS: False
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
       CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS}
-      DOMAIN_NAME: ${DOMAIN_NAME}
-      ADMIN_DOMAIN: ${ADMIN_DOMAIN}
-      PORTAL_DOMAIN: ${PORTAL_DOMAIN}
     ports: []   # remove host exposure in prod
     command: ["/app/entrypoint.sh", "prod"]
     restart: unless-stopped

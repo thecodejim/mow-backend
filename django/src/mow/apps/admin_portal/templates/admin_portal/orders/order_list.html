@@ -6,17 +6,13 @@
 {% endblock %}
 
 {% block content %}
-  <!-- Local tweaks for table alignment -->
   <style>
-    /* keep borders aligned across the row */
     table th, table td { vertical-align: middle; }
-    /* only the inner wrapper is flex */
     .table-actions { display: flex; gap: .5rem; align-items: center; }
     .table-actions form { margin: 0; }
     .btn.small { line-height: 1; }
   </style>
 
-  <!-- Inline page header (no include to avoid literal rendering) -->
   <section class="card">
     <div style="display:flex; justify-content:space-between; align-items:baseline; gap:.75rem;">
       <div>
@@ -32,7 +28,7 @@
   <section class="card" style="margin-top:1rem;">
     <form class="stack" method="get" action="">
       <div style="display:flex; gap:.5rem; align-items:center;">
-        <input type="text" name="q" value="{{ request.GET.q }}" placeholder="Search by name..."
+        <input id="order-search" type="text" name="q" placeholder="Search by name..."
                style="padding:.5rem .6rem; border:1px solid var(--border); border-radius:8px; flex:1;">
         <button type="submit" class="btn small">Search</button>
       </div>
@@ -90,4 +86,15 @@
       <p class="muted" style="margin-top:.25rem;">No orders yet. Click “New Order”.</p>
     {% endif %}
   </section>
+
+  <script>
+    // Pre-fill the search box from the query string without server-side lookup
+    (function () {
+      var el = document.getElementById('order-search');
+      if (!el) return;
+      var params = new URLSearchParams(window.location.search);
+      var q = params.get('q');
+      if (q !== null) el.value = q;
+    }());
+  </script>
 {% endblock %}
