@@ -4,7 +4,6 @@ ifneq (,$(wildcard .env))
   export $(shell sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' .env)
 endif
 
-# TODO: test all commands
 
 .PHONY: help
 
@@ -20,13 +19,19 @@ help: ## Show this help message
 DOCKER_COMPOSE_DEV := docker compose -f docker-compose.base.yml -f docker-compose.dev.yml
 DOCKER_COMPOSE_PROD := docker compose -f docker-compose.base.yml -f docker-compose.prod.yml
 
-.PHONY: dj_secret caddy-hash-password env prod-env
+.PHONY: dj_secret token-32 token-64 caddy-hash-password env prod-env
 
 dj-secret: ## Generate a new 50 char django secret key using the container's python
-	$(DOCKER_COMPOSE_DEV) exec django python generate_django_secret_key.py
+	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --entrypoint "" django python generate_django_secret_key.py
 
-caddy-hash-password: ## Generate a bcrypt hash for a password using Caddy
-	@$(DOCKER_COMPOSE_DEV) exec -it caddy caddy hash-password
+token-32: ## Print a 32-byte hex secret from the django container
+	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --entrypoint "" django openssl rand -hex 32
+
+token-64: ## Print a 64-byte hex secret from the django container
+	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --entrypoint "" django openssl rand -hex 64
+
+caddy-hash-password: ## Generate a bcrypt hash for a password (prompted) using Caddy
+	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --entrypoint "" caddy caddy hash-password
 
 env: ## Copy env.dev.example → .env and edit. Warning: will overwrite any existing .env file!
 	@read -p "This will overwrite .env. Continue? [y/N] " ans; \
@@ -46,7 +51,7 @@ prod-env: ## Copy env.prod.example → .env and edit. Warning: will overwrite an
 
 # docker
 
-.PHONY: build prod-build up up-detach restart rebuild ps logs down stop kill clean
+.PHONY: build prod-build up up-detach restart rebuild ps logs down stop kill clean prune-orphans
 
 build: ## Build development containers
 	$(DOCKER_COMPOSE_DEV) build
@@ -105,7 +110,12 @@ caddy-mac-trust: ## Copy caddy root cert into macos keychain (mac only)
 
 .PHONY: dj-test-health-internal dj-test-health-external dj-test-health-denied dj-shell dj-load-test-data dj-test \
         dj-coverage dj-coverage-html dj-coverage-annotate dj-ci-test dj-makemigrations dj-migrate dj-createsuperuser \
-        dj-collectstatic dj-flush dj-openapi dj-restart
+        dj-collectstatic dj-flush dj-openapi dj-restart dj-print-env
+
+# Small helper to run the tool
+define DJ_RUN_NO_DEPS
+	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --entrypoint "" -w /app
+endef
 
 dj-print-env: ## Prints the environment variables for a running django container (dev only)
 	$(DOCKER_COMPOSE_DEV) exec django env
@@ -113,7 +123,7 @@ dj-print-env: ## Prints the environment variables for a running django container
 dj-test-health-internal: ## Test django health check from internal IP
 	$(DOCKER_COMPOSE_DEV) exec django curl -v http://localhost:8000/health/
 
-dj-test-health-external: ## Test django health check with token
+dj-test-health-external: ## Test django health check with token (requires caddy-mac-trust)
 	curl -v -H "X-Health-Token: ${HEALTH_CHECK_TOKEN}" https://admin.localhost/health/
 
 dj-test-health-denied: ## Test that django health check is properly denied
@@ -128,33 +138,26 @@ dj-load-test-data: ## Searches for and loads the contents of the named fixture i
 
 dj-test: ## Run django tests (dev only)
 	$(DOCKER_COMPOSE_DEV) up -d postgres redis
-	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --entrypoint "" \
-		-e DJANGO_SETTINGS_MODULE=mow.settings.test \
-		django python manage.py test --keepdb
+	$(DJ_RUN_NO_DEPS) -e DJANGO_SETTINGS_MODULE=mow.settings.test django python manage.py test --keepdb
 
 dj-coverage: ## Run tests with coverage (console; uses .coveragerc)
 	$(DOCKER_COMPOSE_DEV) up -d postgres redis
-	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --entrypoint "" -w /app \
-		-e DJANGO_SETTINGS_MODULE=mow.settings.test \
+	$(DJ_RUN_NO_DEPS) -e DJANGO_SETTINGS_MODULE=mow.settings.test \
 		django sh -c "coverage erase && coverage run manage.py test && coverage report"
 
 dj-coverage-html: ## Generate HTML coverage report at django/src/htmlcov/index.html
 	$(DOCKER_COMPOSE_DEV) up -d postgres redis
-	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --entrypoint "" -w /app \
-		-e DJANGO_SETTINGS_MODULE=mow.settings.test \
+	$(DJ_RUN_NO_DEPS) -e DJANGO_SETTINGS_MODULE=mow.settings.test \
 		django sh -c "coverage erase && coverage run manage.py test && coverage html && echo 'Open ./django/src/htmlcov/index.html'"
 
 dj-coverage-annotate: ## Write annotated files to django/src/cov_annotated/
 	$(DOCKER_COMPOSE_DEV) up -d postgres redis
-	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --entrypoint "" -w /app \
-		-e DJANGO_SETTINGS_MODULE=mow.settings.test \
+	$(DJ_RUN_NO_DEPS) -e DJANGO_SETTINGS_MODULE=mow.settings.test \
 		django sh -c "coverage erase && coverage run manage.py test && coverage annotate -d cov_annotated && echo 'See ./django/src/cov_annotated/'"
 
 dj-ci-test: ## Run django tests with ci-friendly args (no TTY, explicit exit on failures)
 	$(DOCKER_COMPOSE_DEV) up -d postgres redis
-	$(DOCKER_COMPOSE_DEV) run -T --rm --no-deps --entrypoint "" \
-		-e DJANGO_SETTINGS_MODULE=mow.settings.test \
-		django python manage.py test
+	$(DJ_RUN_NO_DEPS) -e DJANGO_SETTINGS_MODULE=mow.settings.test django python manage.py test
 
 dj-makemigrations: ## Create new django migrations (dev only)
 	$(DOCKER_COMPOSE_DEV) run --rm django python manage.py makemigrations admin_portal accounts common volunteer_portal
@@ -173,9 +176,7 @@ dj-flush: ## Flushes the django database (removes all records) (dev only) Warnin
 
 # TODO: pass in prod settings?
 dj-openapi: ## Generate OpenAPI specs (admin & volunteer) into ./api/
-	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --entrypoint "" \
-		-e DJANGO_SETTINGS_MODULE=mow.settings.dev \
-		django python manage.py generate_openapi
+	$(DJ_RUN_NO_DEPS) -e DJANGO_SETTINGS_MODULE=mow.settings.dev django python manage.py generate_openapi
 
 dj-restart: ## Restart only the django service (dev)
 	$(DOCKER_COMPOSE_DEV) restart --no-deps django
@@ -185,8 +186,7 @@ dj-restart: ## Restart only the django service (dev)
 .PHONY: dj-lint dj-lint-fix dj-lint-unsafe dj-lint-diff dj-format dj-format-check dj-imports dj-ruff-version
 
 dj-lint: ## Lint the django code (ruff) (dev only)
-	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --workdir /app \
-		django ruff check /app --config /ruff/pyproject.toml
+	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --workdir /app django ruff check /app --config /ruff/pyproject.toml
 
 dj-lint-fix: ## Lint + safe autofix (ruff) (dev only)
 	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --workdir /app django ruff check /app --fix --config /ruff/pyproject.toml
@@ -199,8 +199,7 @@ dj-lint-diff: ## Show lint diff without changing files (ruff) (CI-friendly)
 	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --workdir /app django ruff check /app --diff --config /ruff/pyproject.toml
 
 dj-format: ## Format the django code (ruff) (dev only)
-	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --workdir /app \
-		django ruff format /app --config /ruff/pyproject.toml
+	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --workdir /app django ruff format /app --config /ruff/pyproject.toml
 
 dj-format-check: ## Check formatting without changing files (CI-friendly)
 	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --workdir /app \
@@ -234,18 +233,17 @@ dj-ext-runserver-plus: ## Run Werkzeug dev server with debugger/HTTPS (runserver
 		$(DOCKER_COMPOSE_DEV) exec django python manage.py runserver_plus $(HOST):$(PORT); \
 	fi
 
-dj-ext-show-urls: ## List all URL patterns (show_urls) (one-off) [run]
-	$(DOCKER_COMPOSE_DEV) run --rm --no-deps django python manage.py show_urls
+dj-ext-show-urls: ## List all URL patterns (show_urls) (one-off)
+	$(DJ_RUN_NO_DEPS) django python manage.py show_urls
 
 dj-ext-show-host-urls: ## List URLs for all hosts defined in PORTAL_HOSTS (one-off)
-	$(DOCKER_COMPOSE_DEV) run --rm --no-deps django \
-		python manage.py show_host_urls
+	$(DJ_RUN_NO_DEPS) django python manage.py show_host_urls
 
-dj-ext-sqldiff: ## Compare models vs DB schema (sqldiff) (one-off; starts DB) [run]
+dj-ext-sqldiff: ## Compare models vs DB schema (sqldiff) (one-off; starts DB)
 	$(DOCKER_COMPOSE_DEV) up -d postgres
 	$(DOCKER_COMPOSE_DEV) run --rm django python manage.py sqldiff
 
-dj-ext-reset-db: ## Drop & recreate DB (reset_db) — DANGEROUS in dev (one-off; starts DB) [run]
+dj-ext-reset-db: ## Drop & recreate DB (reset_db) — DANGEROUS in dev (one-off; starts DB)
 	@read -p "This will DROP and recreate the dev database. Continue? [y/N] " ans; \
 	if [ "$$ans" = "y" ] || [ "$$ans" = "Y" ]; then \
 		$(DOCKER_COMPOSE_DEV) up -d postgres && \
@@ -264,22 +262,19 @@ dj-ext-create-command: ## Scaffold a custom management command (create_command) 
 	@if [ -z "$(NAME)" ]; then \
 		echo "Please provide NAME=<command_name>"; exit 2; \
 	fi
-	$(DOCKER_COMPOSE_DEV) run --rm --no-deps django python manage.py create_command $(NAME)
+	$(DJ_RUN_NO_DEPS) django python manage.py create_command $(NAME)
 
 dj-ext-show-template-tags: ## List available template tags/filters (one-off) [run]
-	$(DOCKER_COMPOSE_DEV) run --rm --no-deps django python manage.py show_template_tags
-
-dj-ext-sync-s3: ## Sync static/media to S3 (sync_s3) (one-off) [run]
-	$(DOCKER_COMPOSE_DEV) run --rm --no-deps django python manage.py sync_s3
+	$(DJ_RUN_NO_DEPS) django python manage.py show_template_tags
 
 dj-ext-notes: ## Show TODO/FIXME/XXX comments in repo (notes) (one-off) [run]
-	$(DOCKER_COMPOSE_DEV) run --rm --no-deps django python manage.py notes
+	$(DJ_RUN_NO_DEPS) django python manage.py notes
 
 dj-ext-validate-templates: ## Check templates for syntax/missing vars (one-off) [run]
-	$(DOCKER_COMPOSE_DEV) run --rm --no-deps django python manage.py validate_templates
+	$(DJ_RUN_NO_DEPS) django python manage.py validate_templates
 
 dj-ext-print-settings: ## Print effective Django settings (one-off) [run]
-	$(DOCKER_COMPOSE_DEV) run --rm --no-deps django python manage.py print_settings
+	$(DJ_RUN_NO_DEPS) django python manage.py print_settings
 
 # django-extensions: graph_models → ../graph-models
 
@@ -303,7 +298,7 @@ PNG := $(OUTDIR)/$(BASENAME).png
 .PHONY: dj-ext-graph-models-dot dj-ext-graph-models-json dj-ext-graph-models-png
 
 dj-ext-graph-models-dot: ## DOT text graph to ../graph-models (one-off)
-	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --entrypoint "" -w /app django \
+	$(DJ_RUN_NO_DEPS) django \
 		sh -c 'mkdir -p "$(OUTDIR)"; \
 		if [ -z "$(APP)" ]; then \
 			python manage.py graph_models --all-applications --group-models --pydot -o "$(DOT)"; \
@@ -313,7 +308,7 @@ dj-ext-graph-models-dot: ## DOT text graph to ../graph-models (one-off)
 		echo "📄 Wrote $(DOT)"'
 
 dj-ext-graph-models-json: ## JSON model graph to ../graph-models (one-off)
-	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --entrypoint "" -w /app django \
+	$(DJ_RUN_NO_DEPS) django \
 		sh -c 'mkdir -p "$(OUTDIR)"; \
 		if [ -z "$(APP)" ]; then \
 			python manage.py graph_models --all-applications --group-models --json -o "$(JSON)"; \
@@ -323,7 +318,7 @@ dj-ext-graph-models-json: ## JSON model graph to ../graph-models (one-off)
 		echo "📄 Wrote $(JSON)"'
 
 dj-ext-graph-models-png: ## PNG via Graphviz `dot` to ../graph-models (one-off)
-	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --entrypoint "" -w /app django \
+	$(DJ_RUN_NO_DEPS) django \
 		sh -c 'mkdir -p "$(OUTDIR)"; \
 		TMP=$$(mktemp /tmp/graph.XXXXXX.dot); \
 		if [ -z "$(APP)" ]; then \
@@ -340,60 +335,55 @@ dj-ext-graph-models-png: ## PNG via Graphviz `dot` to ../graph-models (one-off)
         deps-update-all deps-upgrade deps-sync-dev deps-sync-prod deps-outdated deps-check \
         deps-add deps-remove
 
-# Small helper to run the tool
-define DJ_RUN_NO_DEPS
-	$(DOCKER_COMPOSE_DEV) run --rm --no-deps --entrypoint "" -w /app django
-endef
-
 deps-help: ## Show helper usage for dependency commands
-	@$(DJ_RUN_NO_DEPS) python /tools/piptools_helper.py -h
+	$(DJ_RUN_NO_DEPS) django python /tools/piptools_helper.py -h
 
 deps-where: ## Show important paths used by the helper
-	$(DJ_RUN_NO_DEPS) python /tools/piptools_helper.py where
+	$(DJ_RUN_NO_DEPS) django python /tools/piptools_helper.py where
 
 deps-compile-base: ## Compile base.in → base.txt (pin)
-	$(DJ_RUN_NO_DEPS) python /tools/piptools_helper.py compile base
+	$(DJ_RUN_NO_DEPS) django python /tools/piptools_helper.py compile base
 
 deps-compile-dev: ## Compile dev.in → dev.txt (pin)
-	$(DJ_RUN_NO_DEPS) python /tools/piptools_helper.py compile dev
+	$(DJ_RUN_NO_DEPS) django python /tools/piptools_helper.py compile dev
 
 deps-compile-prod: ## Compile prod.in → prod.txt (pin)
-	$(DJ_RUN_NO_DEPS) python /tools/piptools_helper.py compile prod
+	$(DJ_RUN_NO_DEPS) django python /tools/piptools_helper.py compile prod
 
 deps-compile-all: ## Compile all: base/dev/prod (pin)
-	$(DJ_RUN_NO_DEPS) python /tools/piptools_helper.py compile --all
+	$(DJ_RUN_NO_DEPS) django python /tools/piptools_helper.py compile --all
 
 deps-update-all: ## Upgrade everything to latest and re-pin (base/dev/prod)
-	$(DJ_RUN_NO_DEPS) python /tools/piptools_helper.py compile --all --upgrade
+	$(DJ_RUN_NO_DEPS) django python /tools/piptools_helper.py compile --all --upgrade
 
 # Usage: make deps-upgrade PKG="Django requests"
 PKG ?=
 deps-upgrade: ## Upgrade one or more packages across base/dev/prod, then re-pin (--upgrade-package)
 	@if [ -z "$(PKG)" ]; then echo "Provide PKG=\"pkg1 pkg2 ...\""; exit 2; fi
-	$(DJ_RUN_NO_DEPS) python /tools/piptools_helper.py compile --all --upgrade-package $(PKG)
+	$(DJ_RUN_NO_DEPS) django python /tools/piptools_helper.py compile --all --upgrade-package $(PKG)
 
 deps-sync-dev: ## Pip-sync to dev.txt exactly
-	$(DJ_RUN_NO_DEPS) python /tools/piptools_helper.py sync dev
+	$(DJ_RUN_NO_DEPS) django python /tools/piptools_helper.py sync dev
 
 deps-sync-prod: ## Pip-sync to prod.txt exactly
-	$(DJ_RUN_NO_DEPS) python /tools/piptools_helper.py sync prod
+	$(DJ_RUN_NO_DEPS) django python /tools/piptools_helper.py sync prod
 
 deps-outdated: ## Show outdated packages (in the container's current env)
-	$(DJ_RUN_NO_DEPS) python /tools/piptools_helper.py outdated
+	$(DJ_RUN_NO_DEPS) django python /tools/piptools_helper.py outdated
 
 deps-check: ## Run 'pip check' for dependency conflicts
-	$(DJ_RUN_NO_DEPS) python /tools/piptools_helper.py check
+	$(DJ_RUN_NO_DEPS) django python /tools/piptools_helper.py check
 
 # Usage: make deps-add FILE=dev.in PKG="django-debug-toolbar"
 FILE ?=
 deps-add: ## Append a package to an .in file (does NOT compile automatically)
 	@if [ -z "$(FILE)" ] || [ -z "$(PKG)" ]; then echo "Usage: make deps-add FILE=dev.in PKG=packagename[extras]"; exit 2; fi
-	$(DJ_RUN_NO_DEPS) python /tools/piptools_helper.py add --file $(FILE) --package $(PKG)
+	$(DJ_RUN_NO_DEPS) django python /tools/piptools_helper.py add --file $(FILE) --package $(PKG)
 
 # Usage: make deps-remove FILE=dev.in PKG="django-debug-toolbar"
 deps-remove: ## Remove a package line from an .in file (does NOT compile automatically)
 	@if [ -z "$(FILE)" ] || [ -z "$(PKG)" ]; then echo "Usage: make deps-remove FILE=dev.in PKG=packagename"; exit 2; fi
-	$(DJ_RUN_NO_DEPS) python /tools/piptools_helper.py remove --file $(FILE) --package $(PKG)
+	$(DJ_RUN_NO_DEPS) django python /tools/piptools_helper.py remove --file $(FILE) --package $(PKG)
 
 # mk-docs
 
@@ -441,9 +431,9 @@ tree: ## Generate a file tree to $(TREE_OUT), e.g. make tree TREE_OUT=$HOME/Down
 
 # context - useful for llm context
 
-.PHONY: ctx
+.PHONY: context
 
-ctx: ## Usage: make ctx <set_name>
+context: ## Usage: make ctx <set_name>
 	@./context.sh $(filter-out $@,$(MAKECMDGOALS))
 
 # prevent "No rule to make target" errors for the extra args
