@@ -297,22 +297,7 @@ exit()
 ### 16.1 Send a test email (Mailpit)
 
 ```bash
-# Open Django shell
-make dj-shell
-```
-
-```python
-# Inside the shell:
-from django.core.mail import send_mail
-
-send_mail(
-    'Test Email',
-    'This is a test email from Django.',
-    'from@example.com',
-    ['to@example.com'],
-    fail_silently=False,
-)
-exit()
+make dj-ext-test-email
 ```
 
 **Manual Steps:**

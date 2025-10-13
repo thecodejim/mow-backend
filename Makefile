@@ -255,7 +255,7 @@ CERT_FILE ?=  # e.g. certs/dev.pem (optional)
 
 .PHONY: dj-ext-shell-plus dj-ext-runserver-plus dj-ext-show-urls dj-ext-show-host-urls \
         dj-ext-sqldiff dj-ext-reset-db dj-ext-export-emails dj-ext-create-command dj-ext-show-template-tags \
-        dj-ext-sync-s3 dj-ext-notes dj-ext-validate-templates dj-ext-print-settings
+        dj-ext-sync-s3 dj-ext-notes dj-ext-validate-templates dj-ext-print-settings dj-ext-test-email
 
 dj-ext-shell-plus: ## Open enhanced Django shell (shell_plus) (dev only) [exec]
 	$(DOCKER_COMPOSE_DEV) exec django python manage.py shell_plus
@@ -309,6 +309,9 @@ dj-ext-validate-templates: ## Check templates for syntax/missing vars (one-off) 
 
 dj-ext-print-settings: ## Print effective Django settings (one-off) [run]
 	$(DJ_RUN_NO_DEPS) django python manage.py print_settings
+
+dj-ext-test-email: ## Send a test email from django for Mailpit to catch
+	$(DOCKER_COMPOSE_DEV) exec django python manage.py shell -c "from django.core.mail import send_mail; send_mail('Test Email','This is a test email from Django.','from@example.com',['to@example.com'],fail_silently=False)"
 
 # django-extensions: graph_models → ../graph-models
 
