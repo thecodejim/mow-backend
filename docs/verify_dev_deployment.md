@@ -71,6 +71,22 @@ make prune-orphans
 make caddy-mac-trust
 ```
 
+### 3.1 Remove old Caddy certificates (optional, cleanup)
+
+If you’ve trusted previous local Caddy CAs and want to clean them up:
+
+1. Open **Keychain Access** (Spotlight → “Keychain Access”).
+2. In the sidebar, select **System** keychain.
+3. In the Category list, select **Certificates**.
+4. Search for **“Caddy Local Authority”** (there may be multiple, including **ECC Intermediate** or older dates).
+5. Right-click each outdated **Caddy Local Authority** certificate → **Delete**.
+6. If prompted, enter your macOS admin password to confirm.
+7. (If you removed the current one by mistake) re-run:
+
+   ```bash
+   make caddy-mac-trust
+   ```
+
 ---
 
 ## 4) Verify containers (health & notes)
