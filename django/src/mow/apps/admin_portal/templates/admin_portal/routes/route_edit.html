@@ -263,30 +263,34 @@
     }
 
     async function optimizeRoute() {
-      {% if not route %}alert('Please save the route first'); return;{% endif %}
-      if (!confirm('Optimize this route in Google Maps? This will reorder stops.')) return;
+      {% if route %}
+        if (!confirm('Optimize this route in Google Maps? This will reorder stops.')) return;
 
-      try {
-        const resp = await fetch("{% url 'api_optimize_route' route.id %}", {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
+        try {
+          const resp = await fetch("{% url 'api_optimize_route' route.id %}", {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
+            }
+          });
+          const data = await resp.json();
+          if (resp.ok && data.success) {
+            alert(`Route optimized!\nDistance: ${data.total_distance} miles\nDuration: ${data.total_duration} minutes`);
+            location.reload();
+          } else {
+            alert('Failed to optimize route: ' + (data.error || 'Unknown error'));
           }
-        });
-        const data = await resp.json();
-        if (resp.ok && data.success) {
-          alert(`Route optimized!\nDistance: ${data.total_distance} miles\nDuration: ${data.total_duration} minutes`);
-          location.reload();
-        } else {
-          alert('Failed to optimize route: ' + (data.error || 'Unknown error'));
+        } catch (e) {
+          console.error(e);
+          alert('Failed to optimize route');
         }
-      } catch (e) {
-        console.error(e);
-        alert('Failed to optimize route');
-      }
+      {% else %}
+        alert('Please save the route first');
+        return;
+      {% endif %}
     }
-
+    
     function deleteRoute() {
       if (!confirm('Delete this route? This cannot be undone.')) return;
       const form = document.getElementById('routeForm');
