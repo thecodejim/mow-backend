@@ -105,6 +105,24 @@ admin.{$DOMAIN_NAME} {
 		header Cache-Control "public, max-age=31536000, immutable"
 	}
 
+    # Serve root-level icons directly from static folder
+    handle /favicon.ico {
+        root * /srv/static
+        file_server
+    }
+    handle /favicon.png {
+        root * /srv/static
+        file_server
+    }
+    handle /apple-touch-icon.png {
+        root * /srv/static
+        file_server
+    }
+    handle /apple-touch-icon-precomposed.png {
+        root * /srv/static
+        file_server
+    }
+
 	reverse_proxy django:8000 {
 		health_uri /health/
 		health_interval 30s
@@ -135,6 +153,24 @@ portal.{$DOMAIN_NAME} {
 		# Django collectstatic produces versioned files when using ManifestStaticFilesStorage or similar
 		header Cache-Control "public, max-age=31536000, immutable"
 	}
+
+    # Serve root-level icons directly from static folder
+    handle /favicon.ico {
+        root * /srv/static
+        file_server
+    }
+    handle /favicon.png {
+        root * /srv/static
+        file_server
+    }
+    handle /apple-touch-icon.png {
+        root * /srv/static
+        file_server
+    }
+    handle /apple-touch-icon-precomposed.png {
+        root * /srv/static
+        file_server
+    }
 
 	reverse_proxy django:8000 {
 		health_uri /health/

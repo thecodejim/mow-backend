@@ -53,6 +53,24 @@ admin.localhost {
 		file_server
 	}
 
+    # Serve root-level icons directly from static folder
+    handle /favicon.ico {
+        root * /srv/static
+        file_server
+    }
+    handle /favicon.png {
+        root * /srv/static
+        file_server
+    }
+    handle /apple-touch-icon.png {
+        root * /srv/static
+        file_server
+    }
+    handle /apple-touch-icon-precomposed.png {
+        root * /srv/static
+        file_server
+    }
+
 	handle {
 		reverse_proxy django:8000
 	}
@@ -72,6 +90,24 @@ portal.localhost {
 		root * /srv
 		file_server
 	}
+
+    # Serve root-level icons directly from static folder
+    handle /favicon.ico {
+        root * /srv/static
+        file_server
+    }
+    handle /favicon.png {
+        root * /srv/static
+        file_server
+    }
+    handle /apple-touch-icon.png {
+        root * /srv/static
+        file_server
+    }
+    handle /apple-touch-icon-precomposed.png {
+        root * /srv/static
+        file_server
+    }
 
 	handle {
 		reverse_proxy django:8000
