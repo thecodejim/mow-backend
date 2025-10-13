@@ -1,6 +1,5 @@
 import logging
 import re
-from typing import Any
 
 class RedactGoogleKeyFilter(logging.Filter):
     _patterns = [

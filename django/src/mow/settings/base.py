@@ -274,7 +274,7 @@ LOGGING = {
     'disable_existing_loggers': False,
     'filters': {
     'redact_google_key': {
-        '()': 'mow.common.logging_filters.RedactGoogleKeyFilter'
+        '()': 'mow.apps.common.logging_filters.RedactGoogleKeyFilter'
         },
     },
     'formatters': {
