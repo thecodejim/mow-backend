@@ -3,7 +3,7 @@ import logging
 import unittest
 
 from django.test import SimpleTestCase
-from mow.settings.base import RedactGoogleKeyFilter
+from mow.apps.common.logging_filters import RedactGoogleKeyFilter
 
 
 class RedactGoogleKeyFilterTests(SimpleTestCase):
