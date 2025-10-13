@@ -60,9 +60,15 @@
 
       <div class="form-group" style="margin-bottom:1rem;">
         <label for="name" style="display:block; font-weight:600; margin-bottom:.4rem; font-size:.95rem;">Route Name</label>
-        <input type="text" id="name" name="name" value="{{ route.name|default:'' }}"
-               required
-               style="width:100%; padding:.8rem 1rem; border:1px solid var(--border); border-radius:12px; font-size:1rem;">
+        {% if route %}
+          <input type="text" id="name" name="name" value="{{ route.name }}"
+                 required
+                 style="width:100%; padding:.8rem 1rem; border:1px solid var(--border); border-radius:12px; font-size:1rem;">
+        {% else %}
+          <input type="text" id="name" name="name" value=""
+                 required
+                 style="width:100%; padding:.8rem 1rem; border:1px solid var(--border); border-radius:12px; font-size:1rem;">
+        {% endif %}
       </div>
 
       <div class="layout" style="display:grid; grid-template-columns:400px 1fr; gap:1.5rem;">

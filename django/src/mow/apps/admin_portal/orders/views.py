@@ -48,7 +48,14 @@ def order_create_view(request):
     else:
         form = OrderForm()
 
-    return render(request, 'admin_portal/orders/order_form.html', {'form': form, 'mode': 'create'})
+    # Provide defaults so the template conditionals don't trigger failed lookups
+    context = {
+        'form': form,
+        'mode': 'create',
+        'upcoming': [],
+        'calendar': None,
+    }
+    return render(request, 'admin_portal/orders/order_form.html', context)
 
 
 @never_cache

@@ -11,6 +11,8 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
 from datetime import timedelta
+import logging
+import re
 import mow.env as appenv
 
 
@@ -268,9 +270,42 @@ SPECTACULAR_SETTINGS = {
 
 # Logging - base
 
+class RedactGoogleKeyFilter(logging.Filter):
+    _patterns = [
+        re.compile(r'([?&][^&]*key=)[^&]+', re.I),        # URL query params: ?key=... &api_key=...
+        re.compile(r'(\b[a-z0-9_]*key=)[^\s&]+', re.I),   # bare fragments: api_key=..., myKey=...
+        re.compile(r'(Authorization:\s*Bearer\s+)[^\s"]+', re.I),  # auth headers if logged
+    ]
+
+    def _redact(self, s: str) -> str:
+        for pat in self._patterns:
+            s = pat.sub(r'\1REDACTED', s)
+        return s
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.msg, str):
+            record.msg = self._redact(record.msg)
+
+        if record.args:
+            try:
+                if isinstance(record.args, dict):
+                    record.args = {k: self._redact(str(v)) for k, v in record.args.items()}
+                else:
+                    record.args = tuple(self._redact(str(a)) for a in record.args)
+            except Exception:
+                pass
+
+        for k, v in list(record.__dict__.items()):
+            if isinstance(v, str):
+                record.__dict__[k] = self._redact(v)
+
+        return True
+
+
 LOGGING = {
     'version': 1,
     'disable_existing_loggers': False,
+    'filters': {'redact_google_key': {'()': RedactGoogleKeyFilter}},
     'formatters': {
         'verbose': {
             'format': '{levelname} {asctime} {module} {process:d} {thread:d} {message}',
@@ -287,6 +322,7 @@ LOGGING = {
     'handlers': {
         'console': {
             'class': 'logging.StreamHandler',
+            "filters": ["redact_google_key"],
             'formatter': 'json',
         },
     },
@@ -309,6 +345,11 @@ LOGGING = {
             'handlers': ['console'],
             'level': 'INFO',
             'propagate': False,
+        },
+        "fontTools": {
+            "level": "WARNING", # reduce fontTools chatter during pdf generation (lots of ttFont / subsetting logs)
+            "handlers": ["console"],
+            "propagate": True,
         },
     },
 }
