@@ -6,6 +6,7 @@ from . import views
 # TODO: consider locking down dj-admin in prod
 
 urlpatterns = [
+    path('health/', include('health_check.urls')),
     path('', views.dashboard, name='dashboard'),
     path('login/', views.login_view, name='login'),
     path('logout/', views.logout_view, name='logout'),

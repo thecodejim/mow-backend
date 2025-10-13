@@ -129,11 +129,21 @@ caddy-format-check: ## Check formatting (no changes; exits non-zero if would ref
 	@docker run --rm -v "$(PWD)/$(CADDY_DIR):/work" -w /work $(CADDY_IMAGE) \
 		sh -c 'caddy fmt --diff Caddyfile.dev && caddy fmt --diff Caddyfile.prod'
 
+# postgres
+
+.PHONY: pg-conninfo pg-tables
+
+pg-conninfo: ## Show Postgres connection info (dev only) (postgres must be running)
+	$(DOCKER_COMPOSE_DEV) exec postgres psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -c "\conninfo"
+
+pg-tables: ## List tables in db via docker exec (dev only) (postgres must be running)
+	$(DOCKER_COMPOSE_DEV) exec postgres psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -c "\dt"
+
 # django
 
 .PHONY: dj-test-health-internal dj-test-health-external dj-test-health-denied dj-shell dj-load-test-data dj-test \
         dj-coverage dj-coverage-html dj-coverage-annotate dj-ci-test dj-makemigrations dj-migrate dj-createsuperuser \
-        dj-collectstatic dj-flush dj-openapi dj-restart dj-print-env
+        dj-collectstatic dj-static-head dj-flush dj-openapi dj-restart dj-print-env
 
 # Small helper to run the tool
 define DJ_RUN_NO_DEPS
@@ -192,6 +202,9 @@ dj-createsuperuser: ## Create django superuser (dev only)
 
 dj-collectstatic: ## Collect django static files (dev only)
 	$(DOCKER_COMPOSE_DEV) exec django python manage.py collectstatic --noinput
+
+dj-static-head: ## Show first entries of collected static (dev only) (django must be running)
+	$(DOCKER_COMPOSE_DEV) exec django ls -la /srv/collected-static | head
 
 dj-flush: ## Flushes the django database (removes all records) (dev only) Warning: all data will be deleted from the database!
 	$(DOCKER_COMPOSE_DEV) exec django python manage.py flush --noinput
