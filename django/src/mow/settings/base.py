@@ -270,10 +270,11 @@ SPECTACULAR_SETTINGS = {
 
 # Logging - base
 
+
 class RedactGoogleKeyFilter(logging.Filter):
     _patterns = [
-        re.compile(r'([?&][^&]*key=)[^&]+', re.I),        # URL query params: ?key=... &api_key=...
-        re.compile(r'(\b[a-z0-9_]*key=)[^\s&]+', re.I),   # bare fragments: api_key=..., myKey=...
+        re.compile(r'([?&][^&]*key=)[^&]+', re.I),  # URL query params: ?key=... &api_key=...
+        re.compile(r'(\b[a-z0-9_]*key=)[^\s&]+', re.I),  # bare fragments: api_key=..., myKey=...
         re.compile(r'(Authorization:\s*Bearer\s+)[^\s"]+', re.I),  # auth headers if logged
     ]
 
@@ -297,10 +298,7 @@ class RedactGoogleKeyFilter(logging.Filter):
                             new_args[k] = v
                     record.args = new_args
                 elif isinstance(record.args, tuple):
-                    record.args = tuple(
-                        self._redact(a) if isinstance(a, str) else a
-                        for a in record.args
-                    )
+                    record.args = tuple(self._redact(a) if isinstance(a, str) else a for a in record.args)
                 # If it's some other type (e.g., mapping proxy), leave it alone
             except Exception:
                 pass
@@ -333,7 +331,7 @@ LOGGING = {
     'handlers': {
         'console': {
             'class': 'logging.StreamHandler',
-            "filters": ["redact_google_key"],
+            'filters': ['redact_google_key'],
             'formatter': 'json',
         },
     },
