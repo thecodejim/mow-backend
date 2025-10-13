@@ -2,12 +2,14 @@
 
 {% block title %}{% if stop %}Edit {{ stop.name }}{% else %}New Stop{% endif %} - Admin Portal{% endblock %}
 
+{% url 'routes_list' as routes_list_url %}
+
 {% block top_back %}
-  {% include "common/_back_link.html" with href=routes_list_url|default:request.build_absolute_uri|cut:request.get_full_path text="Back to Routes" %}
+  {% url 'routes_list' as routes_list_url %}
+  {% include "common/_back_link.html" with href=routes_list_url text="Back to Routes" %}
 {% endblock %}
 
 {% block content %}
-  <!-- Inline page header -->
   <section class="card">
     <div style="display:flex; justify-content:space-between; align-items:baseline; gap:.75rem;">
       <div>
@@ -55,17 +57,19 @@
 
           <div class="form-field" style="margin-bottom:1rem;">
             <label for="name">Stop Name *</label>
-            <input type="text" id="name" name="name" value="{{ stop.name|default:'' }}"
-                   placeholder="e.g., Customer Name, Business Name"
-                   style="width:100%; padding:.8rem 1rem; font-size:1rem; border:1px solid var(--border); border-radius:12px;">
+            <input type="text" id="name" name="name"
+              value="{% if stop %}{{ stop.name }}{% else %}{% endif %}"
+              placeholder="e.g., Customer Name, Business Name"
+              style="width:100%; padding:.8rem 1rem; font-size:1rem; border:1px solid var(--border); border-radius:12px;">
             <div class="muted small" style="margin-top:.25rem;">A friendly name to identify this stop</div>
           </div>
 
           <div class="form-field" style="margin-bottom:1rem;">
             <label for="address">Address *</label>
-            <input type="text" id="address" name="address" value="{{ stop.address|default:'' }}"
-                   placeholder="123 Main St, City, State ZIP"
-                   style="width:100%; padding:.8rem 1rem; font-size:1rem; border:1px solid var(--border); border-radius:12px;">
+            <input type="text" id="address" name="address"
+              value="{% if stop %}{{ stop.address }}{% else %}{% endif %}"
+              placeholder="123 Main St, City, State ZIP"
+              style="width:100%; padding:.8rem 1rem; font-size:1rem; border:1px solid var(--border); border-radius:12px;">
             <div class="muted small" style="margin-top:.25rem;">Full address for this stop</div>
           </div>
 

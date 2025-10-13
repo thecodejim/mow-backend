@@ -289,12 +289,23 @@ class RedactGoogleKeyFilter(logging.Filter):
         if record.args:
             try:
                 if isinstance(record.args, dict):
-                    record.args = {k: self._redact(str(v)) for k, v in record.args.items()}
-                else:
-                    record.args = tuple(self._redact(str(a)) for a in record.args)
+                    new_args = {}
+                    for k, v in record.args.items():
+                        if isinstance(v, str):
+                            new_args[k] = self._redact(v)
+                        else:
+                            new_args[k] = v
+                    record.args = new_args
+                elif isinstance(record.args, tuple):
+                    record.args = tuple(
+                        self._redact(a) if isinstance(a, str) else a
+                        for a in record.args
+                    )
+                # If it's some other type (e.g., mapping proxy), leave it alone
             except Exception:
                 pass
 
+        # Safe to redact string-valued extra fields
         for k, v in list(record.__dict__.items()):
             if isinstance(v, str):
                 record.__dict__[k] = self._redact(v)
@@ -345,11 +356,6 @@ LOGGING = {
             'handlers': ['console'],
             'level': 'INFO',
             'propagate': False,
-        },
-        "fontTools": {
-            "level": "WARNING", # reduce fontTools chatter during pdf generation (lots of ttFont / subsetting logs)
-            "handlers": ["console"],
-            "propagate": True,
         },
     },
 }

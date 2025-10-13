@@ -1,11 +1,8 @@
 {% extends "admin_portal/base.html" %}
-{% load static %}
 
-{% block title %}{{ stop.name }} - Admin Portal{% endblock %}
-
-{# Back link lives under the sticky header, same as Orders/Routes #}
 {% block top_back %}
-  {% include "common/_back_link.html" with href=routes_list_url|default:request.build_absolute_uri|cut:request.get_full_path text="Back to Routes" %}
+  {% url 'routes_list' as routes_list_url %}
+  {% include "common/_back_link.html" with href=routes_list_url text="Back to Routes" %}
 {% endblock %}
 
 {% block content %}
