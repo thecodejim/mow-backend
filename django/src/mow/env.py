@@ -184,9 +184,6 @@ def validate_production_settings():
         if 'change-me-in-production' in env('HEALTH_CHECK_TOKEN', ''):
             errors.append('HEALTH_CHECK_TOKEN must be changed from default')
 
-        #        if EMAIL_BACKEND == 'django.core.mail.backends.console.EmailBackend':
-        #            errors.append("Email backend should not be console in production")
-
         # Warnings (non-critical but should be addressed)
 
         if env('CORS_ALLOW_ALL_ORIGINS', False):
