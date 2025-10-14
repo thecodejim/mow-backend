@@ -33,16 +33,10 @@ env = environ.Env(
     DATABASE_URL=(str, 'change-me-in-production'),
     REDIS_URL=(str, 'change-me-in-production'),
     # Email
-    # TODO: set these up once we have email going
-    #    EMAIL_BACKEND=(str, 'django.core.mail.backends.console.EmailBackend'),
-    #    EMAIL_HOST=(str, 'localhost'),
-    #    EMAIL_PORT=(int, 1025),
-    #    EMAIL_USE_TLS=(bool, False),
-    #    EMAIL_USE_SSL=(bool, False),
-    #    EMAIL_HOST_USER=(str, ''),
-    #    EMAIL_HOST_PASSWORD=(str, ''),
-    #    DEFAULT_FROM_EMAIL=(str, 'noreply@mydomain.com'),
-    #    SERVER_EMAIL=(str, 'server@mydomain.com'),
+    EMAIL_HOST_USER=(str, 'change-me-in-production'),
+    EMAIL_HOST_PASSWORD=(str, 'change-me-in-production'),
+    DEFAULT_FROM_EMAIL=(str, 'change-me-in-production'),
+    SERVER_EMAIL=(str, 'change-me-in-production'),
     # Cache
     DISABLE_CACHE_IN_DEV=(bool, True),
     # Logging

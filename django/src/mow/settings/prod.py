@@ -116,6 +116,21 @@ X_FRAME_OPTIONS = 'DENY'  # This should already be default be let's be explicit
 LOGGING['handlers']['console']['formatter'] = 'json'  # JSON logs for production
 
 
+# Email settings - prod overrides
+
+# Email backend for prod (uses gmail)
+
+EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+EMAIL_HOST = 'smtp.gmail.com'
+EMAIL_PORT = 587
+EMAIL_USE_TLS = True
+EMAIL_USE_SSL = False
+EMAIL_HOST_USER = env('EMAIL_HOST_USER', default='')
+EMAIL_HOST_PASSWORD = env('EMAIL_HOST_PASSWORD', default='')
+DEFAULT_FROM_EMAIL = env('DEFAULT_FROM_EMAIL', default='')
+SERVER_EMAIL = env('SERVER_EMAIL', default='')
+
+
 # Show production configuration summary
 if IS_PRODUCTION:
     print('=' * 50)

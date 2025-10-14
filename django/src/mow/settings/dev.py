@@ -93,7 +93,6 @@ if get_bool('SQL_DEBUG', False):
 # Email settings - dev overrides
 
 # Email backend for development (uses Mailpit)
-# TODO: Do not use Mailpit in prod, use AWS SES
 EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
 EMAIL_HOST = 'mailpit'
 EMAIL_PORT = 1025
