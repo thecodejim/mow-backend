@@ -62,8 +62,8 @@ REST_FRAMEWORK['DEFAULT_RENDERER_CLASSES'] = [
 
 # Rate limiting
 REST_FRAMEWORK['DEFAULT_THROTTLE_RATES'] = {
-    'anon': appenv.env('RATELIMIT_ANON_PROD', '60/hour'),
-    'user': appenv.env('RATELIMIT_USER_PROD', '1000/hour'),
+    'anon': '60/hour',
+    'user': '1000/hour',
 }
 
 
