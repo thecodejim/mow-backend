@@ -124,7 +124,7 @@ services:
         [
           "CMD-SHELL",
           "curl -fsS \
-            -H 'Host: ${DOMAIN_NAME}' \
+            -H 'Host: ${ADMIN_DOMAIN}' \
             -H 'X-Health-Token: ${HEALTH_CHECK_TOKEN}' \
             http://127.0.0.1:8000/health/ >/dev/null"
         ]
