@@ -20,6 +20,7 @@
 #   - If duplicate KEYs appear across services, the LAST one written wins. A warning will be shown.
 #   - Uses pagination with --next-token. Requires aws + jq.
 #   - By default decrypts SecureString values; use --no-decrypt to skip decryption.
+#   - Multiline values are flattened to a single line with literal "\n" so .env stays valid.
 
 set -euo pipefail
 
@@ -31,6 +32,8 @@ fi
 need() { command -v "$1" >/dev/null 2>&1 || { echo "❌ $1 is required but not installed."; exit 1; }; }
 need aws
 need jq
+need sed
+need awk
 
 PROFILE="$1"; REGION="$2"; PROJECT="$3"; ENVIRONMENT="$4"; OUT_FILE="$5"
 shift 5
@@ -48,11 +51,9 @@ while (( "$#" )); do
       WITH_DECRYPT=""
       shift;;
     -*)
-      echo "❌ Unknown option: $1"
-      exit 1;;
+      echo "❌ Unknown option: $1"; exit 1;;
     *)
-      echo "❌ Unexpected positional argument: $1"
-      exit 1;;
+      echo "❌ Unexpected positional argument: $1"; exit 1;;
   esac
 done
 
@@ -79,11 +80,10 @@ echo "  • out file:     $OUT_FILE"
 
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
-RAW_JSON="$TMP_DIR/resp.json"
-> "$RAW_JSON"
 
-# Paginate get-parameters-by-path (uses NextToken)
+# === Fetch all pages ===
 NEXT_TOKEN=""
+PAGES_JSON="$TMP_DIR/pages.jsonl"; : > "$PAGES_JSON"
 while : ; do
   CMD=("${AWS_BASE[@]}")
   [[ -n "$NEXT_TOKEN" ]] && CMD+=(--next-token "$NEXT_TOKEN")
@@ -101,43 +101,39 @@ while : ; do
   fi
   rm -f "$ERR_FILE"
 
-  # Append page
-  echo "$RESP_JSON" | jq '.Parameters' >> "$RAW_JSON"
+  # Write page's Parameters array to a JSONL file (one array per line)
+  echo "$RESP_JSON" | jq '.Parameters' >> "$PAGES_JSON"
 
   NEXT_TOKEN="$(echo "$RESP_JSON" | jq -r '.NextToken // empty')"
   [[ -z "$NEXT_TOKEN" ]] && break
 done
 
-# Merge pages into one array
-# RAW_JSON contains multiple arrays, one per page, so jq -s flattens: [page1, page2, ...] | add
-ALL_PARAMS_JSON="$(jq -s 'add | map({Name,Value})' "$RAW_JSON")"
-
-# Filter by environment and (optional) service; map to rows: service \t key \t value
-SERVICE_RE='^[^/]+/backend/([^/]+)/([^/]+)/([^/]+)$' # matches project/backend/<service>/<env>/<key> (without leading slash)
-ROWS="$TMP_DIR/rows.tsv"; : > "$ROWS"
-echo "$ALL_PARAMS_JSON" | jq -r --arg proj "$PROJECT" --arg env "$ENVIRONMENT" '
-  .[]
-  | .Name as $n
-  | ($n | ltrimstr("/")) as $trim
-  | select($trim | startswith($proj + "/backend/"))
-  | ($trim | gsub("^" + $proj + "/backend/"; "")) as $rest
-  | ($rest | split("/")) as $parts
-  | select(($parts | length) >= 3)
-  | {service: $parts[0], env: $parts[1], key: $parts[2], value: .Value}
-  | select(.env == $env)
-  | "\(.service)\t\(.key)\t\(.value)"
-' > "$ROWS"
+# === Flatten to a single JSON array of objects we care about ===
+# Each element: { service, env, key, value }
+ROWS_JSON="$TMP_DIR/rows.json"
+jq -s --arg proj "$PROJECT" --arg env "$ENVIRONMENT" '
+  add                      # merge arrays from pages into one
+  | map({Name,Value})
+  | map(
+      . as $p
+      | ($p.Name | ltrimstr("/")) as $trim
+      | select($trim | startswith($proj + "/backend/"))
+      | ($trim | sub("^" + $proj + "/backend/"; "")) as $rest
+      | ($rest | split("/")) as $parts
+      | select(($parts | length) >= 3)
+      | {service: ($parts[0] | ascii_downcase), env: $parts[1], key: $parts[2], value: $p.Value}
+    )
+  | map(select(.env == $env))
+' "$PAGES_JSON" > "$ROWS_JSON"
 
 # Optional service filter
 if [[ -n "$SERVICE_FILTER" ]]; then
-  awk -v svc="$SERVICE_FILTER" -F'\t' '$1==svc {print $0}' "$ROWS" > "$ROWS.filtered" || true
-  mv "$ROWS.filtered" "$ROWS"
+  jq --arg svc "$SERVICE_FILTER" '[ .[] | select(.service == $svc) ]' "$ROWS_JSON" > "$ROWS_JSON.f" && mv "$ROWS_JSON.f" "$ROWS_JSON"
 fi
 
-COUNT=$(wc -l < "$ROWS" | tr -d '[:space:]')
+COUNT=$(jq 'length' "$ROWS_JSON")
 if [[ "$COUNT" -eq 0 ]]; then
   echo "ℹ️  No parameters found for $PROJECT backend ($ENVIRONMENT) at $PATH_PREFIX"
-  # Still write an empty .env header to avoid downstream surprises
   {
     echo "# generated from SSM on $(date -Is)"
     echo "# project=$PROJECT env=$ENVIRONMENT region=$REGION"
@@ -146,10 +142,25 @@ if [[ "$COUNT" -eq 0 ]]; then
   exit 0
 fi
 
-# Write .env, grouped by service, warn on duplicate keys across services
-# Define a quoting function: single-quote if value has spaces or special chars; escape single quotes.
-quote_val() {
+# Warn on duplicate keys across different services
+DUP_KEYS_FILE="$TMP_DIR/dup_keys.txt"
+jq -r '.[].key' "$ROWS_JSON" | sort | uniq -d > "$DUP_KEYS_FILE" || true
+DUP_WARNED=0
+[[ -s "$DUP_KEYS_FILE" ]] && DUP_WARNED=1
+
+# Stable sort by service, then key
+SORTED_JSON="$TMP_DIR/sorted.json"
+jq 'sort_by(.service, .key)' "$ROWS_JSON" > "$SORTED_JSON"
+
+# Quoter: turn arbitrary content into a single-line .env-safe value.
+# - Replace CRLF/CR with LF; then replace LF with literal "\n"
+# - Escape single quotes inside
+# - If value is strictly [A-Za-z0-9_./:@+-], keep unquoted; else single-quote it
+quote_value() {
   local v="$1"
+  # Normalize newlines and collapse to \n
+  v="${v//$'\r'/}"                 # remove CR
+  v="${v//$'\n'/\\n}"              # turn LF into literal \n
   if [[ "$v" =~ ^[A-Za-z0-9_./:@+-]+$ ]]; then
     printf "%s" "$v"
   else
@@ -157,18 +168,6 @@ quote_val() {
     printf "%s" "$v" | sed "s/'/'\\\\''/g" | awk '{print "\x27"$0"\x27"}'
   fi
 }
-
-# Build an ordered list: service, key, value — sorted by service then key for stability
-sort -k1,1 -k2,2 "$ROWS" > "$ROWS.sorted"
-
-# Detect duplicate keys across different services
-DUP_WARNED=0
-DUP_FILE="$TMP_DIR/keys.txt"; cut -f2 "$ROWS.sorted" | sort | uniq -d > "$DUP_FILE" || true
-if [[ -s "$DUP_FILE" ]]; then
-  echo "⚠️  Duplicate KEY names detected across services (last one wins):"
-  nl -w2 -s'. ' "$DUP_FILE" >&2
-  DUP_WARNED=1
-fi
 
 # Emit .env
 {
@@ -178,16 +177,20 @@ fi
   [[ $DUP_WARNED -eq 1 ]] && echo "# WARNING: Duplicate keys exist across services; last write wins."
 
   LAST_SVC=""
-  while IFS=$'\t' read -r svc key val; do
-    # normalize service to lowercase for header (keys remain original case)
-    svc_lc="$(echo "$svc" | tr '[:upper:]' '[:lower:]')"
-    if [[ "$svc_lc" != "$LAST_SVC" ]]; then
+  # Iterate over compact JSON objects; extract fields per iteration to preserve raw content
+  while IFS= read -r obj; do
+    svc="$(jq -r '.service' <<<"$obj")"
+    key="$(jq -r '.key' <<<"$obj")"
+    # Use jq -r to get the *real* string (with newlines), then pass to quote_value
+    val="$(jq -r '.value' <<<"$obj")"
+
+    if [[ "$svc" != "$LAST_SVC" ]]; then
       echo ""
-      echo "# service=${svc_lc}"
-      LAST_SVC="$svc_lc"
+      echo "# service=${svc}"
+      LAST_SVC="$svc"
     fi
-    printf "%s=%s\n" "$key" "$(quote_val "$val")"
-  done < "$ROWS.sorted"
+    printf "%s=%s\n" "$key" "$(quote_value "$val")"
+  done < <(jq -c '.[]' "$SORTED_JSON")
 } > "$OUT_FILE"
 
 chmod 600 "$OUT_FILE"
