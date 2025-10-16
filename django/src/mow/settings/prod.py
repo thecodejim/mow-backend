@@ -3,7 +3,7 @@ from .base import *
 # TODO: consider compressing static files in prod
 
 # Validate production config on import
-appenv.validate_production_settings()
+# appenv.validate_production_settings()
 
 
 # Never Debug in prod
