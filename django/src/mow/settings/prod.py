@@ -68,7 +68,7 @@ REST_FRAMEWORK['DEFAULT_THROTTLE_RATES'] = {
 
 
 # CORS Configuration - prod overrides
-CORS_ALLOWED_ORIGINS = appenv.env.get_list('CORS_ALLOWED_ORIGINS', default=[])
+CORS_ALLOWED_ORIGINS = appenv.get_list('CORS_ALLOWED_ORIGINS', default=[])
 
 
 # CSRF Configuration - prod overrides
