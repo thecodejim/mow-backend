@@ -1,8 +1,4 @@
 from .base import *
-from mow.env import (
-    IS_DEVELOPMENT,
-    get_bool,
-)
 
 # Always Debug in dev
 DEBUG = True
@@ -14,7 +10,7 @@ INSTALLED_APPS += ['django_extensions']
 # Cache - dev overrides
 
 # Disable caching in development for easier debugging
-if get_bool('DISABLE_CACHE_IN_DEV', True):
+if appenv.get_bool('DISABLE_CACHE_IN_DEV', True):
     CACHES = {
         'default': {
             'BACKEND': 'django.core.cache.backends.dummy.DummyCache',
@@ -58,7 +54,7 @@ CORS_ALLOWED_ORIGINS = [
     'https://developer.localhost',
     'https://api.developer.localhost',
 ]
-CORS_ALLOW_ALL_ORIGINS = get_bool('CORS_ALLOW_ALL_ORIGINS', False)
+CORS_ALLOW_ALL_ORIGINS = appenv.get_bool('CORS_ALLOW_ALL_ORIGINS', False)
 
 
 # CSRF Configuration - dev overrides
@@ -82,7 +78,7 @@ LOGGING['loggers']['django']['level'] = 'DEBUG'
 LOGGING['loggers']['apps']['level'] = 'DEBUG'
 
 # SQL query logging in development
-if get_bool('SQL_DEBUG', False):
+if appenv.get_bool('SQL_DEBUG', False):
     LOGGING['loggers']['django.db.backends'] = {
         'handlers': ['console'],
         'level': 'DEBUG',
@@ -101,10 +97,10 @@ EMAIL_USE_SSL = False
 
 
 # Show development configuration summary
-if IS_DEVELOPMENT:
+if appenv.IS_DEVELOPMENT:
     print('=' * 50)
     print('RUNNING IN DEVELOPMENT MODE')
     print(f'Database: {DATABASES["default"]["HOST"]}:{DATABASES["default"]["PORT"]}')
     print(f'Cache: {CACHES["default"]["BACKEND"]}')
-    print(f'SQL Debug: {get_bool("SQL_DEBUG", False)}')
+    print(f'SQL Debug: {appenv.get_bool("SQL_DEBUG", False)}')
     print('=' * 50)

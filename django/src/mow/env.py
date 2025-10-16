@@ -48,8 +48,6 @@ env = environ.Env(
     CSRF_TRUSTED_ORIGINS=(list, []),
     # Health check security
     HEALTH_CHECK_TOKEN=(str, 'change-me-in-production'),
-    HEALTH_CHECK_ALLOWED_NETWORKS=(list, []),
-    HEALTH_CHECK_ALLOWED_IPS=(list, []),  # Individual IPs
     # AWS infrastructure
     AWS_VPC_CIDR=(str, ''),
     AWS_ALB_SECURITY_GROUP_CIDR=(str, ''),
@@ -121,38 +119,6 @@ def _valid_cidr(s: str) -> bool:
         return True
     except ValueError:
         return False
-
-
-def get_health_check_allowed_networks():
-    """
-    Build a list of allowed CIDRs/IPs for health checks.
-    Invalid/placeholder values are ignored.
-    """
-    networks = []
-
-    # explicit CIDRs from env (comma-separated)
-    for n in env.list('HEALTH_CHECK_ALLOWED_NETWORKS', default=[]):
-        n = n.strip()
-        if n and n != 'change-me-in-production' and _valid_cidr(n):
-            networks.append(n)
-
-    # AWS VPC / ALB CIDRs
-    for var in ('AWS_VPC_CIDR', 'AWS_ALB_SECURITY_GROUP_CIDR'):
-        v = env(var, default='').strip()
-        if v and v != 'change-me-in-production' and _valid_cidr(v):
-            networks.append(v)
-
-    # Individual IPs -> /32
-    for ip in env.list('HEALTH_CHECK_ALLOWED_IPS', default=[]):
-        ip = ip.strip()
-        if ip and ip != 'change-me-in-production':
-            try:
-                ipaddress.ip_address(ip)
-                networks.append(f'{ip}/32')
-            except ValueError:
-                pass
-
-    return networks
 
 
 # Validation

@@ -106,11 +106,6 @@ services:
       DATABASE_URL: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${POSTGRES_HOST:-postgres}:${POSTGRES_PORT:-5432}/${POSTGRES_DB}"
       REDIS_URL: redis://redis:6379/0
       HEALTH_CHECK_TOKEN: ${HEALTH_CHECK_TOKEN}
-      HEALTH_CHECK_ALLOWED_NETWORKS: ${HEALTH_CHECK_ALLOWED_NETWORKS}
-      HEALTH_CHECK_ALLOWED_IPS: ${HEALTH_CHECK_ALLOWED_IPS}
-      AWS_VPC_CIDR: ${AWS_VPC_CIDR}
-      AWS_ALB_SECURITY_GROUP_CIDR: ${AWS_ALB_SECURITY_GROUP_CIDR}
-      AWS_NAT_GATEWAY_IPS: ${AWS_NAT_GATEWAY_IPS}
       GOOGLE_MAPS_BROWSER_API_KEY: ${GOOGLE_MAPS_BROWSER_API_KEY}
       GOOGLE_MAPS_SERVER_API_KEY: ${GOOGLE_MAPS_SERVER_API_KEY}
       DOMAIN_NAME: ${DOMAIN_NAME}
@@ -125,7 +120,7 @@ services:
       - static_data:/srv/collected-static
       - ./api:/api
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/health/"]
+      test: ["CMD", "curl", "-f", "-H", "X-Health-Token: ${HEALTH_CHECK_TOKEN}", "http://localhost:8000/health/"]
       interval: 30s
       timeout: 10s
       retries: 3

@@ -1,17 +1,9 @@
 from .base import *
-from mow.env import (
-    env,
-    IS_PRODUCTION,
-    validate_production_settings,
-    get_bool,
-    get_int,
-    get_list,
-)
 
 # TODO: consider compressing static files in prod
 
 # Validate production config on import
-validate_production_settings()
+appenv.validate_production_settings()
 
 
 # Never Debug in prod
@@ -32,7 +24,7 @@ DATABASES['default']['OPTIONS'].update(
 
 
 # Cache - prod overrides
-CACHES['default']['TIMEOUT'] = get_int('CACHE_TTL', 300)  # 5 minutes default
+CACHES['default']['TIMEOUT'] = appenv.get_int('CACHE_TTL', 300)  # 5 minutes default
 
 # Session - prod overrides
 SESSION_ENGINE = 'django.contrib.sessions.backends.cache'
@@ -70,8 +62,8 @@ REST_FRAMEWORK['DEFAULT_RENDERER_CLASSES'] = [
 
 # Rate limiting
 REST_FRAMEWORK['DEFAULT_THROTTLE_RATES'] = {
-    'anon': env('RATELIMIT_ANON_PROD', '60/hour'),
-    'user': env('RATELIMIT_USER_PROD', '1000/hour'),
+    'anon': appenv.env('RATELIMIT_ANON_PROD', '60/hour'),
+    'user': appenv.env('RATELIMIT_USER_PROD', '1000/hour'),
 }
 
 
@@ -81,7 +73,7 @@ CORS_ALLOWED_ORIGINS = appenv.env.get_list('CORS_ALLOWED_ORIGINS', default=[])
 
 # CSRF Configuration - prod overrides
 CSRF_COOKIE_SECURE = True
-CSRF_TRUSTED_ORIGINS = get_list('CSRF_TRUSTED_ORIGINS', default=[])
+CSRF_TRUSTED_ORIGINS = appenv.get_list('CSRF_TRUSTED_ORIGINS', default=[])
 CSRF_USE_SESSIONS = False
 
 # Additional production security settings
@@ -96,7 +88,7 @@ SECURE_SSL_REDIRECT = True
 # TODO: enable these once we are sure https works correctly
 # SECURE_HSTS_SECONDS = get_int('SECURE_HSTS_SECONDS', 31536000)  # 1 year
 # SECURE_HSTS_INCLUDE_SUBDOMAINS = get_bool('SECURE_HSTS_INCLUDE_SUBDOMAINS', True)
-SECURE_HSTS_PRELOAD = get_bool('SECURE_HSTS_PRELOAD', False)
+SECURE_HSTS_PRELOAD = appenv.get_bool('SECURE_HSTS_PRELOAD', False)
 
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_BROWSER_XSS_FILTER = True  # Legacy but still useful for older browsers
@@ -125,14 +117,14 @@ EMAIL_HOST = 'smtp.gmail.com'
 EMAIL_PORT = 587
 EMAIL_USE_TLS = True
 EMAIL_USE_SSL = False
-EMAIL_HOST_USER = env('EMAIL_HOST_USER', default='')
-EMAIL_HOST_PASSWORD = env('EMAIL_HOST_PASSWORD', default='')
-DEFAULT_FROM_EMAIL = env('DEFAULT_FROM_EMAIL', default='')
-SERVER_EMAIL = env('SERVER_EMAIL', default='')
+EMAIL_HOST_USER = appenv.env('EMAIL_HOST_USER', default='')
+EMAIL_HOST_PASSWORD = appenv.env('EMAIL_HOST_PASSWORD', default='')
+DEFAULT_FROM_EMAIL = appenv.env('DEFAULT_FROM_EMAIL', default='')
+SERVER_EMAIL = appenv.env('SERVER_EMAIL', default='')
 
 
 # Show production configuration summary
-if IS_PRODUCTION:
+if appenv.IS_PRODUCTION:
     print('=' * 50)
     print('RUNNING IN PRODUCTION MODE')
     print(f'Allowed hosts: {ALLOWED_HOSTS}')

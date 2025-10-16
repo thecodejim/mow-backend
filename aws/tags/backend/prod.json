@@ -1,0 +1,4 @@
+[
+  {"Key":"mow:environment","Value":"prod"},
+  {"Key":"mow:managed-by","Value":"gh-actions"}
+]

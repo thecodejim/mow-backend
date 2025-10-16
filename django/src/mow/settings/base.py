@@ -319,8 +319,3 @@ LOGGING = {
         },
     },
 }
-
-
-# Health check security configuration
-HEALTH_CHECK_TOKEN = appenv.env('HEALTH_CHECK_TOKEN', default=None)
-HEALTH_CHECK_ALLOWED_NETWORKS = appenv.get_health_check_allowed_networks()
