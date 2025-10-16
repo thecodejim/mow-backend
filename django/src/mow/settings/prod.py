@@ -86,6 +86,7 @@ SECURE_SSL_REDIRECT = True
 # Read the HTTP Strict Transport Security documentation first.
 # https://docs.djangoproject.com/en/5.2/ref/middleware/#http-strict-transport-security
 # TODO: enable these once we are sure https works correctly
+SECURE_HSTS_SECONDS = 300
 # SECURE_HSTS_SECONDS = get_int('SECURE_HSTS_SECONDS', 31536000)  # 1 year
 # SECURE_HSTS_INCLUDE_SUBDOMAINS = get_bool('SECURE_HSTS_INCLUDE_SUBDOMAINS', True)
 SECURE_HSTS_PRELOAD = appenv.get_bool('SECURE_HSTS_PRELOAD', False)
