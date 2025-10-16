@@ -120,7 +120,14 @@ services:
       - static_data:/srv/collected-static
       - ./api:/api
     healthcheck:
-      test: ["CMD", "curl", "-f", "-H", "X-Health-Token: ${HEALTH_CHECK_TOKEN}", "http://localhost:8000/health/"]
+      test:
+        [
+          "CMD-SHELL",
+          "curl -fsS \
+            -H 'Host: ${ADMIN_DOMAIN}' \
+            -H 'X-Health-Token: ${HEALTH_CHECK_TOKEN}' \
+            http://127.0.0.1:8000/health/ >/dev/null"
+        ]
       interval: 30s
       timeout: 10s
       retries: 3
