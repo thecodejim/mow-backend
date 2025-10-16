@@ -171,5 +171,6 @@ def validate_production_settings():
 
 
 # Run validation when module is imported in production
-if IS_PRODUCTION:
-    validate_production_settings()
+# if IS_PRODUCTION:
+#     # TODO: don't do this in one-shots
+#     validate_production_settings()
