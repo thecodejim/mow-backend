@@ -18,7 +18,7 @@
 	# This avoids CA rate limiting during dev / deploy.
 	#
 	#
-	acme_ca https://acme-staging-v02.api.letsencrypt.org/directory
+	# acme_ca https://acme-staging-v02.api.letsencrypt.org/directory
 }
 
 # Define a reusable snippet for common security headers
@@ -37,7 +37,7 @@
 		#
 		# This has irreversible consequences!
 		#
-		Strict-Transport-Security "max-age=31536000"
+		Strict-Transport-Security "max-age=300"
 		#Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
 
 		#
