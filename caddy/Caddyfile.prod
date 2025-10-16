@@ -124,11 +124,15 @@ admin.{$DOMAIN_NAME} {
 	}
 
 	reverse_proxy django:8000 {
-		health_uri /health/
-		health_interval 30s
-		health_timeout 5s
-		health_header Host admin.{$DOMAIN_NAME}
-		header_up X-Health-Token {$HEALTH_CHECK_TOKEN}
+		transport http {
+			health_uri /health/
+			health_interval 30s
+			health_timeout 5s
+			health_headers {
+				Host "admin.{$DOMAIN_NAME}"
+				X-Health-Token "{$HEALTH_CHECK_TOKEN}"
+			}
+		}
 	}
 
 	import security_headers
@@ -174,11 +178,15 @@ portal.{$DOMAIN_NAME} {
 	}
 
 	reverse_proxy django:8000 {
-		health_uri /health/
-		health_interval 30s
-		health_timeout 5s
-		health_header Host portal.{$DOMAIN_NAME}
-		header_up X-Health-Token {$HEALTH_CHECK_TOKEN}
+		transport http {
+			health_uri /health/
+			health_interval 30s
+			health_timeout 5s
+			health_headers {
+				Host "portal.{$DOMAIN_NAME}"
+				X-Health-Token "{$HEALTH_CHECK_TOKEN}"
+			}
+		}
 	}
 
 	import security_headers
