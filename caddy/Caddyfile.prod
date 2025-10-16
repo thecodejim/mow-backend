@@ -124,9 +124,9 @@ admin.{$DOMAIN_NAME} {
 	}
 
 	reverse_proxy django:8000 {
-		health_uri /health/
-		health_interval 30s
-		health_timeout 5s
+		# health_uri /health/
+		# health_interval 30s
+		# health_timeout 5s
 		header_up X-Health-Token {$HEALTH_CHECK_TOKEN}
 	}
 
@@ -173,9 +173,9 @@ portal.{$DOMAIN_NAME} {
 	}
 
 	reverse_proxy django:8000 {
-		health_uri /health/
-		health_interval 30s
-		health_timeout 5s
+		# health_uri /health/
+		# health_interval 30s
+		# health_timeout 5s
 		header_up X-Health-Token {$HEALTH_CHECK_TOKEN}
 	}
 
