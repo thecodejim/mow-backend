@@ -22,7 +22,7 @@ PROJECT="mow_3_0"
 ENVIRONMENT="stage"
 
 APP_DIR="/opt/app"
-REPO_SSH="git@github.com:your-org/mow-backend.git"  # SSH URL (private repo)
+REPO_SSH="git@github.com:thecodejim/mow-backend.git"  # SSH URL (private repo)
 SSM_DEPLOY_KEY="/mow_3_0/backend/deploy/stage/GH_DEPLOY_KEY"  # SecureString with private key
 
 COMPOSE_FILES=(-f docker-compose.base.yml -f docker-compose.prod.yml)
