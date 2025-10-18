@@ -105,59 +105,59 @@ jobs:
           role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/mow-3-0-backend-deploy-stage-gha-deployer
           aws-region: ${{ env.AWS_REGION }}
 
-      - name: Send SSM Run Command (deploy)
+      - name: Send SSM Run Command
+        id: ssm
         run: |
-          set -euo pipefail
-          AWS_REGION=us-east-1
           TARGETS='[{"Key":"tag:mow:component","Values":["backend"]},{"Key":"tag:mow:environment","Values":["stage"]}]'
-
-          read -r -d '' CMD <<'EOS'
-          #!/usr/bin/env bash
+          
+          # 1. Define the command script in a variable (same as before)
+          CMD=$(cat <<'EOS'
           set -euo pipefail
+          
           REGION="us-east-1"
           PROJECT="mow_3_0"
           ENVIRONMENT="stage"
           APP_DIR="/opt/app"
-
+          
+          # Refresh .env from SSM (same script used in user-data)
           if [ ! -x "$APP_DIR/aws/scripts/ssm-to-env.sh" ]; then
             echo "ERROR: Missing or non-executable $APP_DIR/aws/scripts/ssm-to-env.sh" >&2
             exit 1
           fi
+          
+          # If your repo/.env are owned by ubuntu, keep ownership consistent:
           sudo -u ubuntu "$APP_DIR/aws/scripts/ssm-to-env.sh" - "$REGION" "$PROJECT" "$ENVIRONMENT" "$APP_DIR/.env"
-
+          
+          # Auth to ECR
           ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text)"
           ECR_URI="$ACCOUNT_ID.dkr.ecr.$REGION.amazonaws.com"
-
           cd "$APP_DIR"
           aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "$ECR_URI"
-
+          
+          # Pull & deploy (will recreate containers if config/env changed)
           docker compose -f docker-compose.base.yml -f docker-compose.prod.yml -f docker-compose.deploy.yml pull
           docker compose -f docker-compose.base.yml -f docker-compose.prod.yml -f docker-compose.deploy.yml up -d postgres
           docker compose -f docker-compose.base.yml -f docker-compose.prod.yml -f docker-compose.deploy.yml run --rm django-migrate
           docker compose -f docker-compose.base.yml -f docker-compose.prod.yml -f docker-compose.deploy.yml run --rm django-collectstatic
           docker compose -f docker-compose.base.yml -f docker-compose.prod.yml -f docker-compose.deploy.yml up -d --force-recreate
           EOS
-
-          # Encode the script so JSON stays clean
-          SCRIPT_B64=$(printf '%s' "$CMD" | base64 -w0 || base64 <<<"$CMD" | tr -d '\n')
-
-          # Single Bash invocation (no standalone 'set -euo pipefail' in sh)
-          PARAMS=$(jq -n --arg b64 "$SCRIPT_B64" \
-            '{commands: [
-              "bash -lc \"echo $b64 | base64 -d > /tmp/mow-deploy.sh && chmod +x /tmp/mow-deploy.sh && /usr/bin/env bash /tmp/mow-deploy.sh\""
-            ]}')
-
+          )
+          
+          # 2. Use jq to create a valid JSON parameters file.
+          # This correctly escapes all newlines and quotes from the $CMD variable.
+          # The "commands" parameter for AWS-RunShellScript expects a list/array of strings.
+          jq -n --arg cmd "$CMD" '{"commands": [$cmd]}' > ssm-params.json
+          
+          # 3. Pass the parameters using the robust file:// syntax
           COMMAND_ID=$(aws ssm send-command \
-            --region "$AWS_REGION" \
             --document-name "AWS-RunShellScript" \
             --comment "mow stage deploy via GitHub Actions" \
             --targets "$TARGETS" \
-            --parameters "$PARAMS" \
-            --query 'Command.CommandId' \
-            --output text)
-
-          echo "COMMAND_ID=$COMMAND_ID"
-      
+            --parameters file://ssm-params.json \
+            --timeout-seconds 1800 \
+            --query 'Command.CommandId' --output text)
+          
+          echo "COMMAND_ID=$COMMAND_ID" >> $GITHUB_OUTPUT
 
       - name: Wait for SSM command
         run: |
