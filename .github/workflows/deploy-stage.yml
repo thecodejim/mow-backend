@@ -109,54 +109,62 @@ jobs:
         id: ssm
         run: |
           TARGETS='[{"Key":"tag:mow:component","Values":["backend"]},{"Key":"tag:mow:environment","Values":["stage"]}]'
-          
-          # 1. Define the command script in a variable (same as before)
+
+          # 1) Your deploy script, but bash-friendly and exporting ECR_URI
           CMD=$(cat <<'EOS'
-          set -euo pipefail
-          
+          #!/usr/bin/env bash
+          set -Eeuo pipefail
+
           REGION="us-east-1"
           PROJECT="mow_3_0"
           ENVIRONMENT="stage"
           APP_DIR="/opt/app"
-          
-          # Refresh .env from SSM (same script used in user-data)
+
+          # Refresh .env from SSM
           if [ ! -x "$APP_DIR/aws/scripts/ssm-to-env.sh" ]; then
             echo "ERROR: Missing or non-executable $APP_DIR/aws/scripts/ssm-to-env.sh" >&2
             exit 1
           fi
-          
-          # If your repo/.env are owned by ubuntu, keep ownership consistent:
           sudo -u ubuntu "$APP_DIR/aws/scripts/ssm-to-env.sh" - "$REGION" "$PROJECT" "$ENVIRONMENT" "$APP_DIR/.env"
-          
-          # Auth to ECR
+
+          # Auth to ECR + export ECR_URI so docker compose can substitute it
           ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text)"
-          ECR_URI="$ACCOUNT_ID.dkr.ecr.$REGION.amazonaws.com"
+          export ECR_URI="$ACCOUNT_ID.dkr.ecr.$REGION.amazonaws.com"
+
           cd "$APP_DIR"
           aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "$ECR_URI"
-          
-          # Pull & deploy (will recreate containers if config/env changed)
-          docker compose -f docker-compose.base.yml -f docker-compose.prod.yml -f docker-compose.deploy.yml pull
-          docker compose -f docker-compose.base.yml -f docker-compose.prod.yml -f docker-compose.deploy.yml up -d postgres
-          docker compose -f docker-compose.base.yml -f docker-compose.prod.yml -f docker-compose.deploy.yml run --rm django-migrate
-          docker compose -f docker-compose.base.yml -f docker-compose.prod.yml -f docker-compose.deploy.yml run --rm django-collectstatic
-          docker compose -f docker-compose.base.yml -f docker-compose.prod.yml -f docker-compose.deploy.yml up -d --force-recreate
+
+          # Quick visibility into what compose will do with env substitution
+          DC="docker compose -f docker-compose.base.yml -f docker-compose.prod.yml -f docker-compose.deploy.yml"
+          echo "---- docker compose config (images resolved) ----"
+          $DC config | sed -n '1,120p'
+          echo "-------------------------------------------------"
+
+          # Pull & deploy (recreate if config/env changed)
+          $DC pull
+          $DC up -d postgres
+          $DC run --rm django-migrate
+          $DC run --rm django-collectstatic
+          $DC up -d --force-recreate
+
+          # Show resulting containers
+          $DC ps
           EOS
           )
-          
-          # 2. Use jq to create a valid JSON parameters file.
-          # This correctly escapes all newlines and quotes from the $CMD variable.
-          # The "commands" parameter for AWS-RunShellScript expects a list/array of strings.
-          jq -n --arg cmd "$CMD" '{"commands": [$cmd]}' > ssm-params.json
-          
-          # 3. Pass the parameters using the robust file:// syntax
+
+          # 2) Build valid JSON so AWS CLI doesn’t choke; run under **bash -lc**
+          jq -n --arg cmd "$CMD" '{"commands": ["bash -lc \"$cmd\""]}' > ssm-params.json
+
+          # 3) Send the command (enable CW logs so you can read output easily)
           COMMAND_ID=$(aws ssm send-command \
             --document-name "AWS-RunShellScript" \
             --comment "mow stage deploy via GitHub Actions" \
             --targets "$TARGETS" \
             --parameters file://ssm-params.json \
+            --cloud-watch-output-config CloudWatchOutputEnabled=true,CloudWatchLogGroupName=/ssm/mow-stage \
             --timeout-seconds 1800 \
             --query 'Command.CommandId' --output text)
-          
+
           echo "COMMAND_ID=$COMMAND_ID" >> $GITHUB_OUTPUT
 
       - name: Wait for SSM command
