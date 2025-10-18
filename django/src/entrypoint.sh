@@ -1,7 +1,11 @@
 #!/usr/bin/env sh
 set -eu
 
+echo "[entrypoint] starting: $0 $*" >&2
+
 MODE="${1:-prod}"  # default to prod if not provided
+
+echo "[entrypoint] MODE=$MODE" >&2
 
 case "$MODE" in
   dev)

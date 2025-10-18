@@ -324,6 +324,24 @@ aws ec2 associate-address \
   --profile admin-cli-sso
 ```
 
+
+If you need the public IP or other info for an Elastic IP you can call this:
+
+```bash
+aws ec2 describe-addresses --region us-east-1 --profile admin-cli-sso
+``` 
+
+or by tag
+
+```bash
+aws ec2 describe-addresses \
+  --filters "Name=tag:Name,Values=mow-3-0-backend-ec2-stage-eip" \
+  --query 'Addresses[*].PublicIp' \
+  --output text \
+  --region us-east-1 \
+  --profile admin-cli-sso
+```
+
 ---
 
 ## 9. Verify Connectivity
