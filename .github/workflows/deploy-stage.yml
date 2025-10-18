@@ -22,6 +22,9 @@ jobs:
     name: Build & Push images
     runs-on: ubuntu-24.04
     environment: stage
+    permissions:
+      id-token: write
+      contents: read
 
     steps:
       - name: Checkout
@@ -100,9 +103,6 @@ jobs:
 
     steps:
       - name: Debug OIDC token claims
-        permissions:
-          id-token: write
-          contents: read
         run: |
           set -euo pipefail
           # Request an OIDC token for the default audience (sts.amazonaws.com)
