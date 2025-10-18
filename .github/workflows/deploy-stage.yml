@@ -112,27 +112,25 @@ jobs:
           TARGETS='[{"Key":"tag:mow:component","Values":["backend"]},{"Key":"tag:mow:environment","Values":["stage"]}]'
 
           read -r -d '' CMD <<'EOS'
+          #!/usr/bin/env bash
           set -euo pipefail
           REGION="us-east-1"
           PROJECT="mow_3_0"
           ENVIRONMENT="stage"
           APP_DIR="/opt/app"
 
-          # Refresh .env from SSM (same script used in user-data)
           if [ ! -x "$APP_DIR/aws/scripts/ssm-to-env.sh" ]; then
             echo "ERROR: Missing or non-executable $APP_DIR/aws/scripts/ssm-to-env.sh" >&2
             exit 1
           fi
           sudo -u ubuntu "$APP_DIR/aws/scripts/ssm-to-env.sh" - "$REGION" "$PROJECT" "$ENVIRONMENT" "$APP_DIR/.env"
 
-          # Auth to ECR
           ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text)"
           ECR_URI="$ACCOUNT_ID.dkr.ecr.$REGION.amazonaws.com"
 
           cd "$APP_DIR"
           aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "$ECR_URI"
 
-          # Pull & deploy (recreate if config/env changed)
           docker compose -f docker-compose.base.yml -f docker-compose.prod.yml -f docker-compose.deploy.yml pull
           docker compose -f docker-compose.base.yml -f docker-compose.prod.yml -f docker-compose.deploy.yml up -d postgres
           docker compose -f docker-compose.base.yml -f docker-compose.prod.yml -f docker-compose.deploy.yml run --rm django-migrate
@@ -140,16 +138,13 @@ jobs:
           docker compose -f docker-compose.base.yml -f docker-compose.prod.yml -f docker-compose.deploy.yml up -d --force-recreate
           EOS
 
-          # Encode safely for JSON
+          # Encode the script so JSON stays clean
           SCRIPT_B64=$(printf '%s' "$CMD" | base64 -w0 || base64 <<<"$CMD" | tr -d '\n')
 
-          # Build the SSM parameters JSON with jq (avoids quoting hell)
+          # Single Bash invocation (no standalone 'set -euo pipefail' in sh)
           PARAMS=$(jq -n --arg b64 "$SCRIPT_B64" \
             '{commands: [
-              "set -euo pipefail",
-              "echo \"$b64\" | base64 -d > /tmp/mow-deploy.sh",
-              "chmod +x /tmp/mow-deploy.sh",
-              "bash -lc /tmp/mow-deploy.sh"
+              "bash -lc \"echo $b64 | base64 -d > /tmp/mow-deploy.sh && chmod +x /tmp/mow-deploy.sh && /usr/bin/env bash /tmp/mow-deploy.sh\""
             ]}')
 
           COMMAND_ID=$(aws ssm send-command \
@@ -162,8 +157,8 @@ jobs:
             --output text)
 
           echo "COMMAND_ID=$COMMAND_ID"
-          echo "COMMAND_ID=$COMMAND_ID" >> "$GITHUB_OUTPUT"
       
+
       - name: Wait for SSM command
         run: |
           set -e
