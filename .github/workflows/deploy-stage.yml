@@ -126,7 +126,7 @@ jobs:
           fi
           sudo -u ubuntu "$APP_DIR/aws/scripts/ssm-to-env.sh" - "$REGION" "$PROJECT" "$ENVIRONMENT" "$APP_DIR/.env"
 
-          # ECR auth (export so compose can resolve ${ECR_URI} in deploy file)
+          # ECR auth (export so compose can resolve ${ECR_URI})
           ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text)"
           export ECR_URI="$ACCOUNT_ID.dkr.ecr.$REGION.amazonaws.com"
 
@@ -135,26 +135,21 @@ jobs:
 
           DC="docker compose -f docker-compose.base.yml -f docker-compose.prod.yml -f docker-compose.deploy.yml"
 
-          # visibility
           echo "---- docker compose config (resolved images) ----"
           $DC config | sed -n '1,120p'
           echo "-------------------------------------------------"
 
-          # deploy
           $DC pull
           $DC up -d postgres
           $DC run --rm django-migrate
           $DC run --rm django-collectstatic
           $DC up -d --force-recreate
-
-          # show result
           $DC ps
           EOS
           )
 
-          # Build a valid JSON param: one string command that runs bash -lc '<your script>'
-          # @sh makes jq quote the script safely for shell
-          jq -n --arg script "$CMD" '{"commands": ["bash -lc " + @sh $script]}' > ssm-params.json
+          jq -n --arg script "$CMD" \
+            '{commands: ["bash -lc " + ($script|@sh)]}' > ssm-params.json
 
           COMMAND_ID=$(aws ssm send-command \
             --document-name "AWS-RunShellScript" \
