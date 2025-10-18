@@ -131,6 +131,13 @@ jobs:
           export ECR_URI="$ACCOUNT_ID.dkr.ecr.$REGION.amazonaws.com"
 
           cd "$APP_DIR"
+          
+          # Refresh repo to latest main before deploying
+          sudo -u ubuntu env GIT_SSH_COMMAND='ssh -i /home/ubuntu/.ssh/id_ed25519 -o IdentitiesOnly=yes' \
+          git -C "$APP_DIR" fetch origin main
+          sudo -u ubuntu env GIT_SSH_COMMAND='ssh -i /home/ubuntu/.ssh/id_ed25519 -o IdentitiesOnly=yes' \
+          git -C "$APP_DIR" reset --hard origin/main
+
           aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "$ECR_URI"
 
           DC="docker compose -f docker-compose.base.yml -f docker-compose.prod.yml -f docker-compose.deploy.yml"
