@@ -269,15 +269,15 @@ This guide assumes you are in the root dir of the backend project, such that thi
 `--user-data file://aws/scripts/user-data.sh`
 
 ```bash
-aws ec2 run-instances \                   
-  --image-id <latest-ami-id> \                                      
-  --instance-type t4g.medium \                 
-  --key-name mow-3-0-backend-ec2-stage-key \                                 
+aws ec2 run-instances \
+  --image-id <latest-ami-id> \
+  --instance-type t4g.medium \
+  --key-name mow-3-0-backend-ec2-stage-key \
   --iam-instance-profile Name=mow-3-0-backend-ec2-stage-ssm-reader-profile \
   --security-group-ids <sg-id> \
   --block-device-mappings '[
     {
-      "DeviceName":"/dev/xvda",
+      "DeviceName":"/dev/sda1",
       "Ebs":{"VolumeSize":20,"VolumeType":"gp3","DeleteOnTermination":true}
     }
   ]' \
