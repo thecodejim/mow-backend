@@ -22,10 +22,17 @@ jobs:
     name: Build & Push images
     runs-on: ubuntu-24.04
     environment: stage
+    # Ensure OIDC works in this job
+    permissions:
+      id-token: write
+      contents: read
 
     steps:
       - name: Checkout
+        # fetch-depth 0 helps when your Dockerfiles use metadata (optional)
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Configure AWS credentials (OIDC)
         uses: aws-actions/configure-aws-credentials@v4
@@ -36,62 +43,65 @@ jobs:
       - name: Login to ECR
         uses: aws-actions/amazon-ecr-login@v2
 
+      # QEMU + Buildx are required for multi-arch
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Build & push django
+      # DJANGO (multi-arch, target=production), tag with SHA and stage
+      - name: Build & push django (multi-arch)
         uses: docker/build-push-action@v6
         with:
           context: ./django
           file: ./django/Dockerfile
-          push: true
           target: production
+          platforms: linux/amd64,linux/arm64
+          push: true
+          # Push both the immutable SHA tag and the moving stage tag
           tags: |
             ${{ env.ECR_URI }}/${{ env.REPO }}/django:${{ env.SHA }}
+            ${{ env.ECR_URI }}/${{ env.REPO }}/django:stage
+          # Optional: speed up repeat builds
           cache-from: type=registry,ref=${{ env.ECR_URI }}/${{ env.REPO }}/django:cache
           cache-to: type=registry,ref=${{ env.ECR_URI }}/${{ env.REPO }}/django:cache,mode=max
+          # Optional: keep artifacts smaller
+          provenance: false
+          sbom: false
 
-      - name: Build & push supercronic
+      # SUPERCRONIC (multi-arch)
+      - name: Build & push supercronic (multi-arch)
         uses: docker/build-push-action@v6
         with:
           context: ./supercronic
           file: ./supercronic/Dockerfile
+          platforms: linux/amd64,linux/arm64
           push: true
           tags: |
             ${{ env.ECR_URI }}/${{ env.REPO }}/supercronic:${{ env.SHA }}
+            ${{ env.ECR_URI }}/${{ env.REPO }}/supercronic:stage
           cache-from: type=registry,ref=${{ env.ECR_URI }}/${{ env.REPO }}/supercronic:cache
           cache-to: type=registry,ref=${{ env.ECR_URI }}/${{ env.REPO }}/supercronic:cache,mode=max
+          provenance: false
+          sbom: false
 
-      - name: Build & push mkdocs
+      # MKDOCS (multi-arch)
+      - name: Build & push mkdocs (multi-arch)
         uses: docker/build-push-action@v6
         with:
           context: ./mkdocs
           file: ./mkdocs/Dockerfile
+          platforms: linux/amd64,linux/arm64
           push: true
           tags: |
             ${{ env.ECR_URI }}/${{ env.REPO }}/mkdocs:${{ env.SHA }}
+            ${{ env.ECR_URI }}/${{ env.REPO }}/mkdocs:stage
           cache-from: type=registry,ref=${{ env.ECR_URI }}/${{ env.REPO }}/mkdocs:cache
           cache-to: type=registry,ref=${{ env.ECR_URI }}/${{ env.REPO }}/mkdocs:cache,mode=max
-
-      # "Promote": move :stage to this SHA (server-side retag via PutImage)
-      - name: Move stage tag to this SHA (django)
-        run: |
-          DIGEST=$(aws ecr batch-get-image --repository-name $REPO/django --image-ids imageTag=$SHA --query 'images[0].imageId.imageDigest' --output text)
-          aws ecr put-image --repository-name $REPO/django --image-tag stage --image-manifest \
-            "$(aws ecr batch-get-image --repository-name $REPO/django --image-ids imageDigest=$DIGEST --accepted-media-types application/vnd.docker.distribution.manifest.v2+json --query 'images[0].imageManifest' --output text)"
-
-      - name: Move stage tag to this SHA (supercronic)
-        run: |
-          DIGEST=$(aws ecr batch-get-image --repository-name $REPO/supercronic --image-ids imageTag=$SHA --query 'images[0].imageId.imageDigest' --output text)
-          aws ecr put-image --repository-name $REPO/supercronic --image-tag stage --image-manifest \
-            "$(aws ecr batch-get-image --repository-name $REPO/supercronic --image-ids imageDigest=$DIGEST --accepted-media-types application/vnd.docker.distribution.manifest.v2+json --query 'images[0].imageManifest' --output text)"
-
-      - name: Move stage tag to this SHA (mkdocs)
-        run: |
-          DIGEST=$(aws ecr batch-get-image --repository-name $REPO/mkdocs --image-ids imageTag=$SHA --query 'images[0].imageId.imageDigest' --output text)
-          aws ecr put-image --repository-name $REPO/mkdocs --image-tag stage --image-manifest \
-            "$(aws ecr batch-get-image --repository-name $REPO/mkdocs --image-ids imageDigest=$DIGEST --accepted-media-types application/vnd.docker.distribution.manifest.v2+json --query 'images[0].imageManifest' --output text)"
-
+          provenance: false
+          sbom: false
+  
   deploy:
     name: SSM deploy to stage
     needs: build-push
