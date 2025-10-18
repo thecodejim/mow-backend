@@ -1,0 +1,46 @@
+name: Rollback (stage)
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Commit SHA to roll back to"
+        required: true
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: us-east-1
+  ECR_URI: ${{ vars.AWS_ACCOUNT_ID }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com
+  REPO: mow-3-0/backend/stage
+
+jobs:
+  retag-and-deploy:
+    runs-on: ubuntu-24.04
+    environment: stage
+    steps:
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/mow-3-0-backend-gha-deployer-stage
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Move :stage to input SHA (all three)
+        run: |
+          for svc in django supercronic mkdocs; do
+            DIGEST=$(aws ecr batch-get-image --repository-name $REPO/$svc --image-ids imageTag=${{ github.event.inputs.sha }} --query 'images[0].imageId.imageDigest' --output text)
+            aws ecr put-image --repository-name $REPO/$svc --image-tag stage --image-manifest \
+              "$(aws ecr batch-get-image --repository-name $REPO/$svc --image-ids imageDigest=$DIGEST --accepted-media-types application/vnd.docker.distribution.manifest.v2+json --query 'images[0].imageManifest' --output text)"
+          done
+
+      - name: SSM pull & restart
+        run: |
+          TARGETS='[{"Key":"tag:mow:component","Values":["backend"]},{"Key":"tag:mow:environment","Values":["stage"]}]'
+          aws ssm send-command \
+            --document-name "AWS-RunShellScript" \
+            --comment "mow stage rollback retag" \
+            --targets "$TARGETS" \
+            --parameters commands='docker compose -f docker-compose.base.yml -f docker-compose.prod.yml -f docker-compose.deploy.yml pull && docker compose -f docker-compose.base.yml -f docker-compose.prod.yml -f docker-compose.deploy.yml up -d' \
+            --region ${{ env.AWS_REGION }}

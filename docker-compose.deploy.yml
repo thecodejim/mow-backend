@@ -1,0 +1,9 @@
+services:
+  django:
+    image: ${ECR_URI}/mow-3-0/backend/stage/django:stage
+
+  supercronic:
+    image: ${ECR_URI}/mow-3-0/backend/stage/supercronic:stage
+
+  mkdocs:
+    image: ${ECR_URI}/mow-3-0/backend/stage/mkdocs:stage

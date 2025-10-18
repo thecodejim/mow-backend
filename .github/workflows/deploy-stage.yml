@@ -1,0 +1,164 @@
+name: Build & Deploy (stage)
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch: {}
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: us-east-1
+  ECR_URI: ${{ vars.AWS_ACCOUNT_ID }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com
+  REPO: mow-3-0/backend/stage
+  SHA: ${{ github.sha }}
+  # Set once in repo → Settings → Variables:
+  # - AWS_ACCOUNT_ID
+
+jobs:
+  build-push:
+    name: Build & Push images
+    runs-on: ubuntu-24.04
+    environment: stage
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/mow-3-0-backend-gha-deployer-stage
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to ECR
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build & push django
+        uses: docker/build-push-action@v6
+        with:
+          context: ./django
+          file: ./django/Dockerfile
+          push: true
+          target: production
+          tags: |
+            ${{ env.ECR_URI }}/${{ env.REPO }}/django:${{ env.SHA }}
+          cache-from: type=registry,ref=${{ env.ECR_URI }}/${{ env.REPO }}/django:cache
+          cache-to: type=registry,ref=${{ env.ECR_URI }}/${{ env.REPO }}/django:cache,mode=max
+
+      - name: Build & push supercronic
+        uses: docker/build-push-action@v6
+        with:
+          context: ./supercronic
+          file: ./supercronic/Dockerfile
+          push: true
+          tags: |
+            ${{ env.ECR_URI }}/${{ env.REPO }}/supercronic:${{ env.SHA }}
+          cache-from: type=registry,ref=${{ env.ECR_URI }}/${{ env.REPO }}/supercronic:cache
+          cache-to: type=registry,ref=${{ env.ECR_URI }}/${{ env.REPO }}/supercronic:cache,mode=max
+
+      - name: Build & push mkdocs
+        uses: docker/build-push-action@v6
+        with:
+          context: ./mkdocs
+          file: ./mkdocs/Dockerfile
+          push: true
+          tags: |
+            ${{ env.ECR_URI }}/${{ env.REPO }}/mkdocs:${{ env.SHA }}
+          cache-from: type=registry,ref=${{ env.ECR_URI }}/${{ env.REPO }}/mkdocs:cache
+          cache-to: type=registry,ref=${{ env.ECR_URI }}/${{ env.REPO }}/mkdocs:cache,mode=max
+
+      # "Promote": move :stage to this SHA (server-side retag via PutImage)
+      - name: Move stage tag to this SHA (django)
+        run: |
+          DIGEST=$(aws ecr batch-get-image --repository-name $REPO/django --image-ids imageTag=$SHA --query 'images[0].imageId.imageDigest' --output text)
+          aws ecr put-image --repository-name $REPO/django --image-tag stage --image-manifest \
+            "$(aws ecr batch-get-image --repository-name $REPO/django --image-ids imageDigest=$DIGEST --accepted-media-types application/vnd.docker.distribution.manifest.v2+json --query 'images[0].imageManifest' --output text)"
+
+      - name: Move stage tag to this SHA (supercronic)
+        run: |
+          DIGEST=$(aws ecr batch-get-image --repository-name $REPO/supercronic --image-ids imageTag=$SHA --query 'images[0].imageId.imageDigest' --output text)
+          aws ecr put-image --repository-name $REPO/supercronic --image-tag stage --image-manifest \
+            "$(aws ecr batch-get-image --repository-name $REPO/supercronic --image-ids imageDigest=$DIGEST --accepted-media-types application/vnd.docker.distribution.manifest.v2+json --query 'images[0].imageManifest' --output text)"
+
+      - name: Move stage tag to this SHA (mkdocs)
+        run: |
+          DIGEST=$(aws ecr batch-get-image --repository-name $REPO/mkdocs --image-ids imageTag=$SHA --query 'images[0].imageId.imageDigest' --output text)
+          aws ecr put-image --repository-name $REPO/mkdocs --image-tag stage --image-manifest \
+            "$(aws ecr batch-get-image --repository-name $REPO/mkdocs --image-ids imageDigest=$DIGEST --accepted-media-types application/vnd.docker.distribution.manifest.v2+json --query 'images[0].imageManifest' --output text)"
+
+  deploy:
+    name: SSM deploy to stage
+    needs: build-push
+    runs-on: ubuntu-24.04
+    environment: stage
+
+    steps:
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/mow-3-0-backend-gha-deployer-stage
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Send SSM Run Command
+        id: ssm
+        run: |
+          TARGETS='[{"Key":"tag:mow:component","Values":["backend"]},{"Key":"tag:mow:environment","Values":["stage"]}]'
+          CMD=$(cat <<'EOS'
+          set -euo pipefail
+
+          REGION="us-east-1"
+          PROJECT="mow_3_0"
+          ENVIRONMENT="stage"
+          APP_DIR="/opt/app"
+
+          # Refresh .env from SSM (same script used in user-data)
+          if [ ! -x "$APP_DIR/aws/scripts/ssm-to-env.sh" ]; then
+            echo "ERROR: Missing or non-executable $APP_DIR/aws/scripts/ssm-to-env.sh" >&2
+            exit 1
+          fi
+
+          # If your repo/.env are owned by ubuntu, keep ownership consistent:
+          sudo -u ubuntu "$APP_DIR/aws/scripts/ssm-to-env.sh" - "$REGION" "$PROJECT" "$ENVIRONMENT" "$APP_DIR/.env"
+
+          # Auth to ECR
+          ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text)"
+          ECR_URI="$ACCOUNT_ID.dkr.ecr.$REGION.amazonaws.com"
+          cd "$APP_DIR"
+          aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "$ECR_URI"
+
+          # Pull & deploy (will recreate containers if config/env changed)
+          docker compose -f docker-compose.base.yml -f docker-compose.prod.yml -f docker-compose.deploy.yml pull
+          docker compose -f docker-compose.base.yml -f docker-compose.prod.yml -f docker-compose.deploy.yml up -d postgres
+          docker compose -f docker-compose.base.yml -f docker-compose.prod.yml -f docker-compose.deploy.yml run --rm django-migrate
+          docker compose -f docker-compose.base.yml -f docker-compose.prod.yml -f docker-compose.deploy.yml run --rm django-collectstatic
+          docker compose -f docker-compose.base.yml -f docker-compose.prod.yml -f docker-compose.deploy.yml up -d --force-recreate
+          EOS
+          )
+          COMMAND_ID=$(aws ssm send-command \
+            --document-name "AWS-RunShellScript" \
+            --comment "mow stage deploy via GitHub Actions" \
+            --targets "$TARGETS" \
+            --parameters commands="$CMD" \
+            --timeout-seconds 1800 \
+            --query 'Command.CommandId' --output text)
+
+          echo "COMMAND_ID=$COMMAND_ID" >> $GITHUB_OUTPUT
+
+      - name: Wait for SSM command
+        run: |
+          set -e
+          for i in {1..180}; do
+            STATUS=$(aws ssm list-command-invocations --command-id "${{ steps.ssm.outputs.COMMAND_ID }}" --details --query 'CommandInvocations[0].Status' --output text || echo "InProgress")
+            echo "SSM status: $STATUS"
+            if [ "$STATUS" = "Success" ]; then exit 0; fi
+            if [ "$STATUS" = "Failed" ] || [ "$STATUS" = "Cancelled" ] || [ "$STATUS" = "TimedOut" ]; then exit 1; fi
+            sleep 10
+          done
+          echo "Timed out waiting for SSM"
+          exit 1
