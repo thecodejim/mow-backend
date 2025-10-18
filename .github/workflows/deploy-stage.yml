@@ -30,7 +30,7 @@ jobs:
       - name: Configure AWS credentials (OIDC)
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/mow-3-0-backend-gha-deployer-stage
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/mow-3-0-backend-deploy-stage-gha-deployer
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Login to ECR
@@ -102,7 +102,7 @@ jobs:
       - name: Configure AWS credentials (OIDC)
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/mow-3-0-backend-gha-deployer-stage
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/mow-3-0-backend-deploy-stage-gha-deployer
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Send SSM Run Command
