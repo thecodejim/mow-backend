@@ -99,6 +99,23 @@ jobs:
     environment: stage
 
     steps:
+      - name: Debug OIDC token claims
+        permissions:
+          id-token: write
+          contents: read
+        run: |
+          set -euo pipefail
+          # Request an OIDC token for the default audience (sts.amazonaws.com)
+          TOKEN_JSON=$(curl -sSL -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com")
+          JWT=$(echo "$TOKEN_JSON" | jq -r .value)
+          # Print header & payload
+          IFS='.' read -r H P S <<< "$JWT"
+          echo "--- OIDC header ---"
+          echo "$H" | base64 -d 2>/dev/null || echo "$H" | base64 --decode
+          echo "--- OIDC payload ---"
+          echo "$P" | base64 -d 2>/dev/null || echo "$P" | base64 --decode
+
       - name: Configure AWS credentials (OIDC)
         uses: aws-actions/configure-aws-credentials@v4
         with:
