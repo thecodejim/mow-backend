@@ -13,6 +13,12 @@ case "$MODE" in
 
   prod)
     export GUNICORN_CONFIG="${GUNICORN_CONFIG:-gunicorn.prod.py}"   # prod config
+        echo "Validating production environment..."
+    python - <<'PY'
+from mow.env import validate_production_environment
+validate_production_environment()
+print("✔ Environment validation passed.")
+PY
     ;;
 
   *)

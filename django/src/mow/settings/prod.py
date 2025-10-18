@@ -2,10 +2,6 @@ from .base import *
 
 # TODO: consider compressing static files in prod
 
-# Validate production config on import
-# appenv.validate_production_settings()
-
-
 # Never Debug in prod
 DEBUG = False
 
@@ -122,12 +118,3 @@ EMAIL_HOST_USER = appenv.env('EMAIL_HOST_USER', default='')
 EMAIL_HOST_PASSWORD = appenv.env('EMAIL_HOST_PASSWORD', default='')
 DEFAULT_FROM_EMAIL = appenv.env('DEFAULT_FROM_EMAIL', default='')
 SERVER_EMAIL = appenv.env('SERVER_EMAIL', default='')
-
-
-# Show production configuration summary
-if appenv.IS_PRODUCTION:
-    print('=' * 50)
-    print('RUNNING IN PRODUCTION MODE')
-    print(f'Allowed hosts: {ALLOWED_HOSTS}')
-    print('Security headers enabled')
-    print('=' * 50)

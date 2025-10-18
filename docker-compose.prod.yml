@@ -13,6 +13,7 @@ x-django-one-shot: &django-one-shot
     BUILD_TARGET: production
     DJANGO_SETTINGS_MODULE: mow.settings.prod
     DEBUG: False
+    DEPLOY: True
     SQL_DEBUG: False
     POSTGRES_DB: ${POSTGRES_DB}
     POSTGRES_HOST: ${POSTGRES_HOST:-postgres}

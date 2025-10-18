@@ -9,7 +9,6 @@ Usage:
 import os
 import sys
 import environ
-import ipaddress
 from pathlib import Path
 
 # Build paths inside the project
@@ -21,6 +20,7 @@ env = environ.Env(
     BUILD_TARGET=(str, 'production'),
     # Django
     DEBUG=(bool, False),
+    DEPLOY=(bool, False),
     SECRET_KEY=(str, 'change-me-in-production'),
     ALLOWED_HOSTS=(list, ['change-me-in-production']),
     JWT_SIGNING_KEY=(str, 'change-me-in-production'),
@@ -48,10 +48,6 @@ env = environ.Env(
     CSRF_TRUSTED_ORIGINS=(list, []),
     # Health check security
     HEALTH_CHECK_TOKEN=(str, 'change-me-in-production'),
-    # AWS infrastructure
-    AWS_VPC_CIDR=(str, ''),
-    AWS_ALB_SECURITY_GROUP_CIDR=(str, ''),
-    AWS_NAT_GATEWAY_IPS=(list, []),
     # Domain Names
     DOMAIN_NAME=(str, ''),
     ADMIN_DOMAIN=(str, ''),
@@ -74,6 +70,7 @@ if env_file.exists():
 
 BUILD_TARGET = env('BUILD_TARGET')
 DEBUG = env('DEBUG')
+DEPLOY = env('DEPLOY')
 SECRET_KEY = env('SECRET_KEY')
 ALLOWED_HOSTS = env.list('ALLOWED_HOSTS')
 JWT_SIGNING_KEY = env('JWT_SIGNING_KEY')
@@ -90,6 +87,7 @@ GOOGLE_MAPS_SERVER_API_KEY = env('GOOGLE_MAPS_SERVER_API_KEY')
 IS_PRODUCTION = env('DJANGO_SETTINGS_MODULE') == 'mow.settings.prod'
 IS_DEVELOPMENT = env('DJANGO_SETTINGS_MODULE') == 'mow.settings.dev'
 IS_TESTING = 'test' in sys.argv or 'PYTEST_VERSION' in os.environ
+IS_DEPLOYING = DEPLOY
 
 
 # Helper functions
@@ -113,16 +111,8 @@ def get_str(env_var: str, default: str = '') -> str:
     return env.str(env_var, default=default)
 
 
-def _valid_cidr(s: str) -> bool:
-    try:
-        ipaddress.ip_network(s, strict=False)
-        return True
-    except ValueError:
-        return False
-
-
 # Validation
-def validate_production_settings():
+def validate_production_environment():
     """Validate that production-critical settings are configured."""
     errors = []
     warnings = []
@@ -168,9 +158,3 @@ def validate_production_settings():
         print('Production configuration warnings:')
         for w in warnings:
             print(f'  ⚠ {w}')
-
-
-# Run validation when module is imported in production
-# if IS_PRODUCTION:
-#     # TODO: don't do this in one-shots
-#     validate_production_settings()
