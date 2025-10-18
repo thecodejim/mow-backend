@@ -110,7 +110,6 @@ jobs:
         run: |
           TARGETS='[{"Key":"tag:mow:component","Values":["backend"]},{"Key":"tag:mow:environment","Values":["stage"]}]'
 
-          # 1) Your deploy script, but bash-friendly and exporting ECR_URI
           CMD=$(cat <<'EOS'
           #!/usr/bin/env bash
           set -Eeuo pipefail
@@ -127,45 +126,45 @@ jobs:
           fi
           sudo -u ubuntu "$APP_DIR/aws/scripts/ssm-to-env.sh" - "$REGION" "$PROJECT" "$ENVIRONMENT" "$APP_DIR/.env"
 
-          # Auth to ECR + export ECR_URI so docker compose can substitute it
+          # ECR auth (export so compose can resolve ${ECR_URI} in deploy file)
           ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text)"
           export ECR_URI="$ACCOUNT_ID.dkr.ecr.$REGION.amazonaws.com"
 
           cd "$APP_DIR"
           aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "$ECR_URI"
 
-          # Quick visibility into what compose will do with env substitution
           DC="docker compose -f docker-compose.base.yml -f docker-compose.prod.yml -f docker-compose.deploy.yml"
-          echo "---- docker compose config (images resolved) ----"
+
+          # visibility
+          echo "---- docker compose config (resolved images) ----"
           $DC config | sed -n '1,120p'
           echo "-------------------------------------------------"
 
-          # Pull & deploy (recreate if config/env changed)
+          # deploy
           $DC pull
           $DC up -d postgres
           $DC run --rm django-migrate
           $DC run --rm django-collectstatic
           $DC up -d --force-recreate
 
-          # Show resulting containers
+          # show result
           $DC ps
           EOS
           )
 
-          # 2) Build valid JSON so AWS CLI doesn’t choke; run under **bash -lc**
-          jq -n --arg cmd "$CMD" '{"commands": ["bash -lc \"$cmd\""]}' > ssm-params.json
+          # Build a valid JSON param: one string command that runs bash -lc '<your script>'
+          # @sh makes jq quote the script safely for shell
+          jq -n --arg script "$CMD" '{"commands": ["bash -lc " + @sh $script]}' > ssm-params.json
 
-          # 3) Send the command (enable CW logs so you can read output easily)
           COMMAND_ID=$(aws ssm send-command \
             --document-name "AWS-RunShellScript" \
             --comment "mow stage deploy via GitHub Actions" \
             --targets "$TARGETS" \
             --parameters file://ssm-params.json \
-            --cloud-watch-output-config CloudWatchOutputEnabled=true,CloudWatchLogGroupName=/ssm/mow-stage \
             --timeout-seconds 1800 \
             --query 'Command.CommandId' --output text)
 
-          echo "COMMAND_ID=$COMMAND_ID" >> $GITHUB_OUTPUT
+          echo "COMMAND_ID=$COMMAND_ID" >> "$GITHUB_OUTPUT"
 
       - name: Wait for SSM command
         run: |
