@@ -248,24 +248,30 @@ jobs:
           APP_DIR="/opt/app"
 
           # --- Fetch compose bundle from this workflow run's artifact ---
-          REPO="${{ github.repository }}"
-          RUN_ID="${{ github.run_id }}"
-          GH_TOKEN="${{ secrets.GITHUB_TOKEN }}"
           ARTIFACT_NAME="compose-bundle"
-          TMP_DIR="\$(mktemp -d)"
-          mkdir -p "\$TMP_DIR"
+          TMP_DIR="$(mktemp -d)"
+          mkdir -p "$TMP_DIR"
 
-          api() { curl -sSL -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" "\$@"; }
+          ARTIFACT_URL=$(
+            curl -sSL \
+              -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" \
+            | jq -r --arg NAME "$ARTIFACT_NAME" '.artifacts[] | select(.name==$NAME) | .archive_download_url'
+          )
 
-          ARTIFACT_URL=\$(api "https://api.github.com/repos/\$REPO/actions/runs/\$RUN_ID/artifacts" | jq -r '.artifacts[] | select(.name=="'"\$ARTIFACT_NAME"'") | .archive_download_url')
-          if [ -z "\$ARTIFACT_URL" ] || [ "\$ARTIFACT_URL" = "null" ]; then
+          if [ -z "$ARTIFACT_URL" ] || [ "$ARTIFACT_URL" = "null" ]; then
             echo "ERROR: compose bundle artifact not found" >&2
             exit 1
           fi
 
-          curl -sSL -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/octet-stream" "\$ARTIFACT_URL" -o "\$TMP_DIR/bundle.zip"
-          sudo -u ubuntu mkdir -p "\$APP_DIR"
-          sudo -u ubuntu unzip -o "\$TMP_DIR/bundle.zip" -d "\$APP_DIR"
+          curl -sSL \
+            -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+            -H "Accept: application/octet-stream" \
+            "$ARTIFACT_URL" -o "$TMP_DIR/bundle.zip"
+
+          sudo -u ubuntu mkdir -p "$APP_DIR"
+          sudo -u ubuntu unzip -o "$TMP_DIR/bundle.zip" -d "$APP_DIR"
           sudo -u ubuntu chmod +x "$APP_DIR/ssm-to-env.sh"
 
           # Refresh .env from SSM
@@ -275,7 +281,7 @@ jobs:
           fi
           sudo -u ubuntu "$APP_DIR/ssm-to-env.sh" - "$REGION" "$PROJECT" "$ENVIRONMENT" "$APP_DIR/.env"
 
-          # ECR auth (export so compose can resolve ${ECR_URI})
+          # ECR auth
           ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text)"
           export ECR_URI="$ACCOUNT_ID.dkr.ecr.$REGION.amazonaws.com"
 
