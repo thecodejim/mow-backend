@@ -264,7 +264,6 @@ aws ssm get-parameters \
 
 ### Create the Instance
 
-
 This guide assumes you are in the root dir of the backend project, such that this filepath is correct:
 
 `--user-data file://aws/scripts/user-data.sh`

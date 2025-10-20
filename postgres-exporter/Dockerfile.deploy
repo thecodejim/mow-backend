@@ -1,0 +1,2 @@
+FROM prometheuscommunity/postgres-exporter:v0.17.1
+COPY postgres-exporter.yml /etc/postgres_exporter.yml

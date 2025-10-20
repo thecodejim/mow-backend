@@ -30,8 +30,6 @@ services:
       PROMETHEUS_USER: ${PROMETHEUS_USER}
       PROMETHEUS_PASSWORD_HASH: ${PROMETHEUS_PASSWORD_HASH}
       HEALTH_CHECK_TOKEN: ${HEALTH_CHECK_TOKEN}
-    volumes:
-      - ./caddy/Caddyfile.prod:/etc/caddy/Caddyfile:ro
     restart: unless-stopped
 
   # Run DB migrations once per deploy

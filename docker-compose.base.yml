@@ -22,7 +22,6 @@ services:
       GF_DATABASE_PASSWORD: ${GF_DATABASE_PASSWORD}
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./postgres/01-init-grafana.sh:/docker-entrypoint-initdb.d/01-init-grafana.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -q -h 127.0.0.1 -p $$POSTGRES_PORT -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 10s
@@ -59,8 +58,6 @@ services:
       - caddy_data:/data
       - caddy_config:/config
       - static_data:/srv/static:ro
-      - ./static-sites/main:/srv/main:ro
-      - ./static-sites/portal:/srv/portal:ro
       - docs_developer:/srv/developer:ro
       - docs_api:/srv/api:ro
     healthcheck:
@@ -165,7 +162,6 @@ services:
       OTEL_WRITE_TOKEN: ${OTEL_WRITE_TOKEN}
     user: "0:0"
     volumes:
-      - ./otelcol/otel-collector-config.yml:/etc/otelcol/otel-collector-config.yml:ro
       # Host Docker logs (read-only) for filelog receiver:
       - /var/lib/docker/containers:/var/lib/docker/containers:ro
     networks:
@@ -187,7 +183,6 @@ services:
       - '--web.console.libraries=/usr/share/prometheus/console_libraries'
       - '--web.console.templates=/usr/share/prometheus/consoles'
     volumes:
-      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus_data:/prometheus
     networks:
       - monitoring
@@ -201,7 +196,6 @@ services:
   loki:
     image: grafana/loki:3.5.5
     volumes:
-      - ./loki/loki-config.yml:/etc/loki/loki-config.yml:ro
       - loki_data:/loki
     command: -config.file=/etc/loki/loki-config.yml
     networks:
@@ -213,7 +207,6 @@ services:
     image: grafana/tempo:2.8.2
     command: [ "-config.file=/etc/tempo/tempo-config.yml" ]
     volumes:
-      - ./tempo/tempo-config.yml:/etc/tempo/tempo-config.yml:ro
       - tempo_data:/var/tempo
     networks:
       - monitoring
@@ -238,7 +231,6 @@ services:
       POSTGRES_PORT: ${POSTGRES_PORT:-5432}
     volumes:
       - grafana_data:/var/lib/grafana
-      - ./grafana/provisioning:/etc/grafana/provisioning:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -266,8 +258,6 @@ services:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       DATA_SOURCE_NAME: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${POSTGRES_HOST:-postgres}:${POSTGRES_PORT:-5432}/${POSTGRES_DB}?sslmode=disable"
-    volumes:
-      - ./postgres-exporter/postgres-exporter.yml:/etc/postgres_exporter.yml:ro
     networks:
       - backend
       - monitoring

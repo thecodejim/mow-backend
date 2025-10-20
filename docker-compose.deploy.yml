@@ -7,3 +7,27 @@ services:
 
   mkdocs:
     image: ${ECR_URI}/mow-3-0/backend/stage/mkdocs:stage
+
+  caddy:
+    image: ${ECR_URI}/mow-3-0/backend/stage/caddy:stage
+
+  postgres:
+    image: ${ECR_URI}/mow-3-0/backend/stage/postgres:stage
+
+  otelcol:
+    image: ${ECR_URI}/mow-3-0/backend/stage/otelcol:stage
+
+  prometheus:
+    image: ${ECR_URI}/mow-3-0/backend/stage/prometheus:stage
+
+  loki:
+    image: ${ECR_URI}/mow-3-0/backend/stage/loki:stage
+
+  tempo:
+    image: ${ECR_URI}/mow-3-0/backend/stage/tempo:stage
+
+  grafana:
+    image: ${ECR_URI}/mow-3-0/backend/stage/grafana:stage
+
+  postgres-exporter:
+    image: ${ECR_URI}/mow-3-0/backend/stage/postgres-exporter:stage

@@ -50,7 +50,7 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      # DJANGO (multi-arch, target=production), tag with SHA and stage
+      # --- App images ---
       - name: Build & push django (multi-arch)
         uses: docker/build-push-action@v6
         with:
@@ -101,7 +101,121 @@ jobs:
           cache-to: type=registry,ref=${{ env.ECR_URI }}/${{ env.REPO }}/mkdocs:cache,mode=max
           provenance: false
           sbom: false
-  
+
+      - name: Build & push caddy (multi-arch)
+        uses: docker/build-push-action@v6
+        with:
+          context: ./caddy
+          file: ./caddy/Dockerfile.deploy
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ env.ECR_URI }}/${{ env.REPO }}/caddy:${{ env.SHA }}
+            ${{ env.ECR_URI }}/${{ env.REPO }}/caddy:stage
+          provenance: false
+          sbom: false
+
+      - name: Build & push postgres (multi-arch)
+        uses: docker/build-push-action@v6
+        with:
+          context: ./postgres
+          file: ./postgres/Dockerfile.deploy
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ env.ECR_URI }}/${{ env.REPO }}/postgres:${{ env.SHA }}
+            ${{ env.ECR_URI }}/${{ env.REPO }}/postgres:stage
+          provenance: false
+          sbom: false
+
+      - name: Build & push otelcol (multi-arch)
+        uses: docker/build-push-action@v6
+        with:
+          context: ./otelcol
+          file: ./otelcol/Dockerfile.deploy
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ env.ECR_URI }}/${{ env.REPO }}/otelcol:${{ env.SHA }}
+            ${{ env.ECR_URI }}/${{ env.REPO }}/otelcol:stage
+          provenance: false
+          sbom: false
+
+      - name: Build & push prometheus (multi-arch)
+        uses: docker/build-push-action@v6
+        with:
+          context: ./prometheus
+          file: ./prometheus/Dockerfile.deploy
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ env.ECR_URI }}/${{ env.REPO }}/prometheus:${{ env.SHA }}
+            ${{ env.ECR_URI }}/${{ env.REPO }}/prometheus:stage
+          provenance: false
+          sbom: false
+
+      - name: Build & push loki (multi-arch)
+        uses: docker/build-push-action@v6
+        with:
+          context: ./loki
+          file: ./loki/Dockerfile.deploy
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ env.ECR_URI }}/${{ env.REPO }}/loki:${{ env.SHA }}
+            ${{ env.ECR_URI }}/${{ env.REPO }}/loki:stage
+          provenance: false
+          sbom: false
+
+      - name: Build & push tempo (multi-arch)
+        uses: docker/build-push-action@v6
+        with:
+          context: ./tempo
+          file: ./tempo/Dockerfile.deploy
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ env.ECR_URI }}/${{ env.REPO }}/tempo:${{ env.SHA }}
+            ${{ env.ECR_URI }}/${{ env.REPO }}/tempo:stage
+          provenance: false
+          sbom: false
+
+      - name: Build & push grafana (multi-arch)
+        uses: docker/build-push-action@v6
+        with:
+          context: ./grafana
+          file: ./grafana/Dockerfile.deploy
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ env.ECR_URI }}/${{ env.REPO }}/grafana:${{ env.SHA }}
+            ${{ env.ECR_URI }}/${{ env.REPO }}/grafana:stage
+          provenance: false
+          sbom: false
+
+      - name: Build & push postgres-exporter (multi-arch)
+        uses: docker/build-push-action@v6
+        with:
+          context: ./postgres-exporter
+          file: ./postgres-exporter/Dockerfile.deploy
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ env.ECR_URI }}/${{ env.REPO }}/postgres-exporter:${{ env.SHA }}
+            ${{ env.ECR_URI }}/${{ env.REPO }}/postgres-exporter:stage
+          provenance: false
+          sbom: false
+
+      - name: Package compose bundle
+        run: zip -j compose-bundle.zip docker-compose.base.yml docker-compose.prod.yml docker-compose.deploy.yml
+
+      - name: Upload compose bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: compose-bundle
+          path: compose-bundle.zip
+          retention-days: 3
+
   deploy:
     name: SSM deploy to stage
     needs: build-push
@@ -117,6 +231,10 @@ jobs:
 
       - name: Send SSM Run Command
         id: ssm
+        env:
+          RUN_ID: ${{ github.run_id }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TARGETS='[{"Key":"tag:mow:component","Values":["backend"]},{"Key":"tag:mow:environment","Values":["stage"]}]'
 
@@ -128,6 +246,25 @@ jobs:
           PROJECT="mow_3_0"
           ENVIRONMENT="stage"
           APP_DIR="/opt/app"
+
+          # --- Fetch compose bundle from this workflow run's artifact ---
+          REPO="${REPO}"
+          RUN_ID="${RUN_ID}"
+          ARTIFACT_NAME="compose-bundle"
+          TMP_DIR="\$(mktemp -d)"
+          mkdir -p "\$TMP_DIR"
+
+          api() { curl -sSL -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" "\$@"; }
+
+          ARTIFACT_URL=\$(api "https://api.github.com/repos/\$REPO/actions/runs/\$RUN_ID/artifacts" | jq -r '.artifacts[] | select(.name=="'"\$ARTIFACT_NAME"'") | .archive_download_url')
+          if [ -z "\$ARTIFACT_URL" ] || [ "\$ARTIFACT_URL" = "null" ]; then
+            echo "ERROR: compose bundle artifact not found" >&2
+            exit 1
+          fi
+
+          curl -sSL -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/octet-stream" "\$ARTIFACT_URL" -o "\$TMP_DIR/bundle.zip"
+          sudo -u ubuntu mkdir -p "\$APP_DIR"
+          sudo -u ubuntu unzip -o "\$TMP_DIR/bundle.zip" -d "\$APP_DIR"
 
           # Refresh .env from SSM
           if [ ! -x "$APP_DIR/aws/scripts/ssm-to-env.sh" ]; then
@@ -141,12 +278,6 @@ jobs:
           export ECR_URI="$ACCOUNT_ID.dkr.ecr.$REGION.amazonaws.com"
 
           cd "$APP_DIR"
-          
-          # Refresh repo to latest main before deploying
-          sudo -u ubuntu env GIT_SSH_COMMAND='ssh -i /home/ubuntu/.ssh/id_ed25519 -o IdentitiesOnly=yes' \
-          git -C "$APP_DIR" fetch origin main
-          sudo -u ubuntu env GIT_SSH_COMMAND='ssh -i /home/ubuntu/.ssh/id_ed25519 -o IdentitiesOnly=yes' \
-          git -C "$APP_DIR" reset --hard origin/main
 
           aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "$ECR_URI"
 
@@ -170,7 +301,7 @@ jobs:
 
           COMMAND_ID=$(aws ssm send-command \
             --document-name "AWS-RunShellScript" \
-            --comment "mow stage deploy via GitHub Actions" \
+            --comment "mow stage deploy via GitHub Actions (artifact compose)" \
             --targets "$TARGETS" \
             --parameters file://ssm-params.json \
             --timeout-seconds 1800 \

@@ -3,12 +3,15 @@
 
 services:
   postgres:
+    volumes:
+      - ./postgres/01-init-grafana.sh:/docker-entrypoint-initdb.d/01-init-grafana.sh:ro
     ports:
       - "5432:5432"
 
   caddy:
     volumes:
       - ./caddy/Caddyfile.dev:/etc/caddy/Caddyfile:ro
+      - ./static-sites/main:/srv/main:ro
     ports:
       - "2019:2019"
 
@@ -40,28 +43,40 @@ services:
       - ./supercronic/scripts:/scripts:ro
 
   otelcol:
+    volumes:
+      - ./otelcol/otel-collector-config.yml:/etc/otelcol/otel-collector-config.yml:ro
     ports:
       - "8889:8889"     # DEV ONLY - so you can see it; remove in prod override
       - "4318:4318"     # DEV ONLY - OTLP/HTTP test
       - "4317:4317"     # DEV ONLY - OTLP/gRPC test
 
   prometheus:
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
     ports:
       - "9090:9090"
 
   loki:
+    volumes:
+      - ./loki/loki-config.yml:/etc/loki/loki-config.yml:ro
     ports:
       - "3100:3100"
 
   tempo:
+    volumes:
+      - ./tempo/tempo-config.yml:/etc/tempo/tempo-config.yml:ro
     ports:
       - "3200:3200"
 
   grafana:
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
     ports:
       - "3000:3000"
 
   postgres-exporter:
+    volumes:
+      - ./postgres-exporter/postgres-exporter.yml:/etc/postgres_exporter.yml:ro
     ports:
       - "9187:9187"
 
