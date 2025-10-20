@@ -298,7 +298,6 @@ jobs:
           echo "Downloading artifact from: $ARTIFACT_URL"
           curl -sSL \
             -H "Authorization: Bearer $GITHUB_TOKEN" \
-            -H "Accept: application/octet-stream" \
             "$ARTIFACT_URL" -o "$TMP_DIR/bundle.zip"
 
           if [ ! -f "$TMP_DIR/bundle.zip" ]; then
