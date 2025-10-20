@@ -1,3 +1,7 @@
+Absolutely—here’s your guide updated for the **new flow** and **new ECR repos**, with **minimal changes** to keep your diff small. I’ve only touched the parts that needed changes (ECR repos, deploy compose, workflow notes). Everything else is unchanged.
+
+---
+
 # GitHub Actions + AWS Stage Deploy Setup (Backend)
 
 This guide walks you through setting up **GitHub Actions** to build, push, and deploy Docker images for the **mow-3-0 backend (stage environment)** using **AWS ECR** and **AWS SSM RunCommand**.
@@ -18,8 +22,8 @@ In your repo:
 
 Add a single **variable**:
 
-| Name | Value                  | Type | Notes |
-|------|------------------------|------|-------|
+| Name             | Value                  | Type     | Notes                                     |
+|------------------|------------------------|----------|-------------------------------------------|
 | `AWS_ACCOUNT_ID` | `<your_aws_account_id` | Variable | AWS account IDs aren’t considered secrets |
 
 You don’t need signed commits or required reviewers.
@@ -37,7 +41,7 @@ PROFILE=admin-cli-sso
 REGION=us-east-1
 ENV=stage
 ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text --profile "$PROFILE")
-````
+```
 
 ### 2.2 Create ECR repositories
 
@@ -52,7 +56,9 @@ PROJECT_TAGS=(
   "Key=mow:repo,Value=github.com/your-org/mow-backend"
 )
 
-for repo in django supercronic mkdocs; do
+REPOS=(django supercronic mkdocs caddy postgres otelcol prometheus loki tempo grafana postgres-exporter)
+
+for repo in "${REPOS[@]}"; do
   aws ecr create-repository \
     --repository-name "mow-3-0/backend/${ENV}/${repo}" \
     --image-scanning-configuration scanOnPush=true \
@@ -133,7 +139,7 @@ EOF
 ```
 
 Then replace ACCOUNT_ID:
->
+
 > ```bash
 > sed -i '' "s/ACCOUNT_ID/$ACCOUNT_ID/g" /tmp/gh-oidc-trust.json
 > ```
@@ -238,11 +244,11 @@ These are AWS-managed policies — no custom JSON needed.
 ### Attach required policies to the instance role
 
 Assuming your EC2 instance profile/role is named:
+
+```
+mow-3-0-backend-ec2-stage-ssm-reader
 ```
 
-mow-3-0-backend-ec2-stage-ssm-reader
-
-````
 (this should have already been done in the manual deployment: [aws_ec2_manual_deploy](aws_ec2_manual_deploy.md)
 
 Run the following commands:
@@ -263,7 +269,7 @@ aws iam attach-role-policy \
   --role-name "$INSTANCE_ROLE_NAME" \
   --policy-arn arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore \
   --profile "$PROFILE"
-````
+```
 
 Verify that both are attached:
 
@@ -305,15 +311,29 @@ These tags allow the SSM Run Command in your GitHub workflow to automatically se
 services:
   django:
     image: ${ECR_URI}/mow-3-0/backend/stage/django:stage
-
   supercronic:
     image: ${ECR_URI}/mow-3-0/backend/stage/supercronic:stage
-
   mkdocs:
     image: ${ECR_URI}/mow-3-0/backend/stage/mkdocs:stage
+  caddy:
+    image: ${ECR_URI}/mow-3-0/backend/stage/caddy:stage
+  postgres:
+    image: ${ECR_URI}/mow-3-0/backend/stage/postgres:stage
+  otelcol:
+    image: ${ECR_URI}/mow-3-0/backend/stage/otelcol:stage
+  prometheus:
+    image: ${ECR_URI}/mow-3-0/backend/stage/prometheus:stage
+  loki:
+    image: ${ECR_URI}/mow-3-0/backend/stage/loki:stage
+  tempo:
+    image: ${ECR_URI}/mow-3-0/backend/stage/tempo:stage
+  grafana:
+    image: ${ECR_URI}/mow-3-0/backend/stage/grafana:stage
+  postgres-exporter:
+    image: ${ECR_URI}/mow-3-0/backend/stage/postgres-exporter:stage
 ```
 
-This overrides any `build:` entries so the host never builds images locally.
+This keeps deploys “image-only” (no repo checkout on the box) while the **base** compose retains volumes/networks.
 
 ---
 
@@ -327,13 +347,15 @@ The entire automation is committed as:
 
 It:
 
-* Builds **multi-arch** (amd64 + arm64) Docker images for `django`, `supercronic`, `mkdocs`
-* Pushes each to ECR under `:SHA` and `:stage` tags
-* Uses OIDC to assume the deploy role
+* Builds **multi-arch** (amd64 + arm64) Docker images for **django**, **supercronic**, **mkdocs**, and the baked-config infra images (**caddy**, **postgres**, **otelcol**, **prometheus**, **loki**, **tempo**, **grafana**, **postgres-exporter**).
+* Pushes each to ECR under `:SHA` and `:stage` tags.
+* Bundles the Compose files as a **workflow artifact** that the instance downloads via SSM (using the built-in `GITHUB_TOKEN`).
+* Uses OIDC to assume the deploy role.
 * Runs an **SSM Run Command** that:
 
   * Refreshes `.env` from SSM
-  * Pulls updated images
+  * Downloads and extracts the compose bundle
+  * Logs into ECR and pulls updated images
   * Runs migrations + collectstatic
   * Restarts containers
 
@@ -394,4 +416,4 @@ aws ecr batch-get-image \
 ---
 
 ✅ **You’re done!**
-Merging to `main` now builds, pushes, and deploys to your **stage** EC2 automatically.
+Merging to `main` now builds, pushes, and deploys all backend images (including infra) to your **stage** EC2 automatically, without checking out the repo on the instance.
