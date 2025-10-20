@@ -237,83 +237,93 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TARGETS='[{"Key":"tag:mow:component","Values":["backend"]},{"Key":"tag:mow:environment","Values":["stage"]}]'
-          
-          # FIX 1: Removed single quotes from 'EOS' to allow GHA variable expansion
-          CMD=$(cat <<EOS
+
+          # Create the complete script with variables embedded
+          SCRIPT=$(cat << 'SCRIPT_EOF'
           #!/usr/bin/env bash
           set -Eeuo pipefail
-          
+
           REGION="us-east-1"
           PROJECT="mow_3_0"
           ENVIRONMENT="stage"
           APP_DIR="/opt/app"
-          
+
+          # GitHub Actions variables - these will be substituted
+          GITHUB_TOKEN="REPLACE_GITHUB_TOKEN"
+          GITHUB_REPOSITORY="REPLACE_GITHUB_REPOSITORY"
+          GITHUB_RUN_ID="REPLACE_GITHUB_RUN_ID"
+
+          echo "Deploying from GitHub run: $GITHUB_RUN_ID"
+          echo "Repository: $GITHUB_REPOSITORY"
+
           # --- Fetch compose bundle from this workflow run's artifact ---
           ARTIFACT_NAME="compose-bundle"
           TMP_DIR="$(mktemp -d)"
           mkdir -p "$TMP_DIR"
-          
+
           ARTIFACT_URL=$(
             curl -sSL \
-              # FIX 2: Use $GH_TOKEN from env, not the literal secrets context
-              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Authorization: Bearer $GITHUB_TOKEN" \
               -H "Accept: application/vnd.github+json" \
-              "https://api.github.com/repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" \
+              "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
             | jq -r --arg NAME "$ARTIFACT_NAME" '.artifacts[] | select(.name==$NAME) | .archive_download_url'
           )
-          
+
           if [ -z "$ARTIFACT_URL" ] || [ "$ARTIFACT_URL" = "null" ]; then
             echo "ERROR: compose bundle artifact not found" >&2
             exit 1
           fi
-          
+
           curl -sSL \
-            # FIX 2: Use $GH_TOKEN here as well
-            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Authorization: Bearer $GITHUB_TOKEN" \
             -H "Accept: application/octet-stream" \
             "$ARTIFACT_URL" -o "$TMP_DIR/bundle.zip"
-          
+
           sudo -u ubuntu mkdir -p "$APP_DIR"
           sudo -u ubuntu unzip -o "$TMP_DIR/bundle.zip" -d "$APP_DIR"
           sudo -u ubuntu chmod +x "$APP_DIR/ssm-to-env.sh"
-          
+
           # Refresh .env from SSM
           if [ ! -x "$APP_DIR/ssm-to-env.sh" ]; then
             echo "ERROR: Missing or non-executable $APP_DIR/ssm-to-env.sh" >&2
             exit 1
           fi
           sudo -u ubuntu "$APP_DIR/ssm-to-env.sh" - "$REGION" "$PROJECT" "$ENVIRONMENT" "$APP_DIR/.env"
-          
+
           # ECR auth
           ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text)"
           export ECR_URI="$ACCOUNT_ID.dkr.ecr.$REGION.amazonaws.com"
-          
+
           cd "$APP_DIR"
-          
+
           aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "$ECR_URI"
-          
+
           DC="docker compose -f docker-compose.base.yml -f docker-compose.prod.yml -f docker-compose.deploy.yml"
-          
+
           echo "---- docker compose config (resolved images) ----"
           $DC config | sed -n '1,120p'
           echo "-------------------------------------------------"
-          
+
           $DC pull
           $DC up -d postgres
           $DC run --rm django-migrate
           $DC run --rm django-collectstatic
           $DC up -d --force-recreate
           $DC ps
-          EOS
+          SCRIPT_EOF
           )
-          
-          # FIX 3: Simplify the jq command.
-          # We pass the script as a single command in an array.
-          # The SSM agent will execute this string directly with bash.
-          # This avoids the complex and fragile 'bash -lc "..."' and @sh escaping.
-          jq -n --arg script "$CMD" \
+
+          # Replace placeholders in the script
+          SCRIPT=$(echo "$SCRIPT" | sed "s|REPLACE_GITHUB_TOKEN|${{ secrets.GITHUB_TOKEN }}|g")
+          SCRIPT=$(echo "$SCRIPT" | sed "s|REPLACE_GITHUB_REPOSITORY|${{ github.repository }}|g")
+          SCRIPT=$(echo "$SCRIPT" | sed "s|REPLACE_GITHUB_RUN_ID|${{ github.run_id }}|g")
+
+          # Create SSM parameters JSON
+          jq -n --arg script "$SCRIPT" \
             '{commands: [$script]}' > ssm-params.json
-          
+
+          echo "Generated SSM parameters (script length: ${#SCRIPT} chars)"
+
           COMMAND_ID=$(aws ssm send-command \
             --document-name "AWS-RunShellScript" \
             --comment "mow stage deploy via GitHub Actions (artifact compose)" \
@@ -321,7 +331,7 @@ jobs:
             --parameters file://ssm-params.json \
             --timeout-seconds 1800 \
             --query 'Command.CommandId' --output text)
-          
+
           echo "COMMAND_ID=$COMMAND_ID" >> "$GITHUB_OUTPUT"
 
       - name: Wait for SSM command
