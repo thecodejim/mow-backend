@@ -308,7 +308,8 @@ jobs:
 
           echo "Downloaded artifact size: $(stat -c%s "$TMP_DIR/bundle.zip") bytes"
 
-          sudo -u ubuntu mkdir -p "$APP_DIR"
+          sudo mkdir -p "$APP_DIR"
+          sudo chown ubuntu:ubuntu "$APP_DIR"
           sudo -u ubuntu unzip -o "$TMP_DIR/bundle.zip" -d "$APP_DIR"
           sudo -u ubuntu chmod +x "$APP_DIR/ssm-to-env.sh"
 
