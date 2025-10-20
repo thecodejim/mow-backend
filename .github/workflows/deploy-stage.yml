@@ -105,7 +105,7 @@ jobs:
       - name: Build & push caddy (multi-arch)
         uses: docker/build-push-action@v6
         with:
-          context: ./caddy
+          context: .
           file: ./caddy/Dockerfile.deploy
           platforms: linux/amd64,linux/arm64
           push: true

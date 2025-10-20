@@ -1,3 +1,3 @@
 FROM caddy:2.10.2-alpine
-COPY Caddyfile.prod /etc/caddy/Caddyfile
-COPY ../static-sites/main/ /srv/main/
+COPY caddy/Caddyfile.prod /etc/caddy/Caddyfile
+COPY static-sites/main/ /srv/main/
