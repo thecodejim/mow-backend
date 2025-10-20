@@ -32,7 +32,7 @@ COMPOSE_FILES=(-f docker-compose.base.yml -f docker-compose.prod.yml)
 # -----------------------
 apt-get update -y
 apt-get upgrade -y
-apt-get install -y ca-certificates curl gnupg lsb-release git jq
+apt-get install -y ca-certificates curl gnupg lsb-release git jq unzip
 
 # AWS CLI v2 (snap)
 if ! command -v aws >/dev/null 2>&1; then
