@@ -207,7 +207,7 @@ jobs:
           sbom: false
 
       - name: Package compose bundle
-        run: zip -j compose-bundle.zip docker-compose.base.yml docker-compose.prod.yml docker-compose.deploy.yml
+        run: zip -j compose-bundle.zip docker-compose.base.yml docker-compose.prod.yml docker-compose.deploy.yml aws/scripts/ssm-to-env.sh
 
       - name: Upload compose bundle
         uses: actions/upload-artifact@v4
@@ -248,8 +248,9 @@ jobs:
           APP_DIR="/opt/app"
 
           # --- Fetch compose bundle from this workflow run's artifact ---
-          REPO="${REPO}"
-          RUN_ID="${RUN_ID}"
+          REPO="${{ github.repository }}"
+          RUN_ID="${{ github.run_id }}"
+          GH_TOKEN="${{ secrets.GITHUB_TOKEN }}"
           ARTIFACT_NAME="compose-bundle"
           TMP_DIR="\$(mktemp -d)"
           mkdir -p "\$TMP_DIR"
@@ -265,13 +266,14 @@ jobs:
           curl -sSL -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/octet-stream" "\$ARTIFACT_URL" -o "\$TMP_DIR/bundle.zip"
           sudo -u ubuntu mkdir -p "\$APP_DIR"
           sudo -u ubuntu unzip -o "\$TMP_DIR/bundle.zip" -d "\$APP_DIR"
+          sudo -u ubuntu chmod +x "$APP_DIR/ssm-to-env.sh"
 
           # Refresh .env from SSM
-          if [ ! -x "$APP_DIR/aws/scripts/ssm-to-env.sh" ]; then
-            echo "ERROR: Missing or non-executable $APP_DIR/aws/scripts/ssm-to-env.sh" >&2
+          if [ ! -x "$APP_DIR/ssm-to-env.sh" ]; then
+            echo "ERROR: Missing or non-executable $APP_DIR/ssm-to-env.sh" >&2
             exit 1
           fi
-          sudo -u ubuntu "$APP_DIR/aws/scripts/ssm-to-env.sh" - "$REGION" "$PROJECT" "$ENVIRONMENT" "$APP_DIR/.env"
+          sudo -u ubuntu "$APP_DIR/ssm-to-env.sh" - "$REGION" "$PROJECT" "$ENVIRONMENT" "$APP_DIR/.env"
 
           # ECR auth (export so compose can resolve ${ECR_URI})
           ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text)"
