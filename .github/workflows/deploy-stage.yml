@@ -309,7 +309,21 @@ jobs:
 
           sudo mkdir -p "$APP_DIR"
           sudo chown ubuntu:ubuntu "$APP_DIR"
-          sudo -u ubuntu unzip -o "$TMP_DIR/bundle.zip" -d "$APP_DIR"
+          
+          # GitHub artifacts are double-zipped, so we need to extract twice
+          echo "Extracting outer zip file..."
+          unzip -q "$TMP_DIR/bundle.zip" -d "$TMP_DIR"
+          
+          # The inner zip should be named compose-bundle.zip
+          if [ -f "$TMP_DIR/compose-bundle.zip" ]; then
+            echo "Extracting inner compose-bundle.zip to $APP_DIR..."
+            sudo -u ubuntu unzip -o "$TMP_DIR/compose-bundle.zip" -d "$APP_DIR"
+          else
+            echo "ERROR: Expected compose-bundle.zip not found after extraction"
+            echo "Contents of temp dir:"
+            ls -la "$TMP_DIR/"
+            exit 1
+          fi
           sudo -u ubuntu chmod +x "$APP_DIR/ssm-to-env.sh"
 
           # Refresh .env from SSM
