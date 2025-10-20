@@ -263,6 +263,7 @@ jobs:
           # --- Fetch compose bundle from this workflow run's artifact ---
           ARTIFACT_NAME="compose-bundle"
           TMP_DIR="$(mktemp -d)"
+          chmod 755 "$TMP_DIR"  # Allow ubuntu user to access temp directory
           mkdir -p "$TMP_DIR"
           
           echo "Fetching artifacts for run $GITHUB_RUN_ID..."
@@ -317,8 +318,7 @@ jobs:
           # The inner zip should be named compose-bundle.zip
           if [ -f "$TMP_DIR/compose-bundle.zip" ]; then
             echo "Extracting inner compose-bundle.zip to $APP_DIR..."
-            cd "$TMP_DIR"
-            sudo -u ubuntu unzip -o compose-bundle.zip -d "$APP_DIR"
+            sudo -u ubuntu bash -c "cd '$TMP_DIR' && unzip -o compose-bundle.zip -d '$APP_DIR'"
           else
             echo "ERROR: Expected compose-bundle.zip not found after extraction"
             echo "Contents of temp dir:"
