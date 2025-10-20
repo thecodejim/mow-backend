@@ -261,23 +261,48 @@ jobs:
           TMP_DIR="$(mktemp -d)"
           mkdir -p "$TMP_DIR"
 
-          ARTIFACT_URL=$(
-            curl -sSL \
-              -H "Authorization: Bearer $GITHUB_TOKEN" \
-              -H "Accept: application/vnd.github+json" \
-              "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
-            | jq -r --arg NAME "$ARTIFACT_NAME" '.artifacts[] | select(.name==$NAME) | .archive_download_url'
-          )
+          echo "Fetching artifacts for run $GITHUB_RUN_ID..."
 
-          if [ -z "$ARTIFACT_URL" ] || [ "$ARTIFACT_URL" = "null" ]; then
-            echo "ERROR: compose bundle artifact not found" >&2
+          # First, get the artifacts list with error handling
+          ARTIFACTS_RESPONSE=$(curl -sSL \
+            -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts")
+
+          echo "GitHub API Response:"
+          echo "$ARTIFACTS_RESPONSE" | jq '.'
+
+          # Check if we got a valid response
+          if echo "$ARTIFACTS_RESPONSE" | jq -e '.artifacts' > /dev/null 2>&1; then
+            echo "Found artifacts array, looking for '$ARTIFACT_NAME'..."
+
+            ARTIFACT_URL=$(echo "$ARTIFACTS_RESPONSE" | jq -r --arg NAME "$ARTIFACT_NAME" \
+              '.artifacts[] | select(.name==$NAME) | .archive_download_url')
+
+            if [ -z "$ARTIFACT_URL" ] || [ "$ARTIFACT_URL" = "null" ]; then
+              echo "Available artifacts:"
+              echo "$ARTIFACTS_RESPONSE" | jq -r '.artifacts[].name'
+              echo "ERROR: '$ARTIFACT_NAME' artifact not found" >&2
+              exit 1
+            fi
+          else
+            echo "ERROR: Invalid response from GitHub API or no artifacts found" >&2
+            echo "Response was: $ARTIFACTS_RESPONSE"
             exit 1
           fi
 
+          echo "Downloading artifact from: $ARTIFACT_URL"
           curl -sSL \
             -H "Authorization: Bearer $GITHUB_TOKEN" \
             -H "Accept: application/octet-stream" \
             "$ARTIFACT_URL" -o "$TMP_DIR/bundle.zip"
+
+          if [ ! -f "$TMP_DIR/bundle.zip" ]; then
+            echo "ERROR: Failed to download artifact" >&2
+            exit 1
+          fi
+
+          echo "Downloaded artifact size: $(stat -c%s "$TMP_DIR/bundle.zip") bytes"
 
           sudo -u ubuntu mkdir -p "$APP_DIR"
           sudo -u ubuntu unzip -o "$TMP_DIR/bundle.zip" -d "$APP_DIR"
