@@ -238,7 +238,8 @@ jobs:
         run: |
           TARGETS='[{"Key":"tag:mow:component","Values":["backend"]},{"Key":"tag:mow:environment","Values":["stage"]}]'
 
-          CMD=$(cat <<'EOS'
+          # Create the script without embedded GitHub Actions variables
+          cat > deploy_script.sh << 'SCRIPT_EOF'
           #!/usr/bin/env bash
           set -Eeuo pipefail
 
@@ -254,9 +255,9 @@ jobs:
 
           ARTIFACT_URL=$(
             curl -sSL \
-              -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+              -H "Authorization: Bearer ${GITHUB_TOKEN}" \
               -H "Accept: application/vnd.github+json" \
-              "https://api.github.com/repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" \
+              "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts" \
             | jq -r --arg NAME "$ARTIFACT_NAME" '.artifacts[] | select(.name==$NAME) | .archive_download_url'
           )
 
@@ -266,7 +267,7 @@ jobs:
           fi
 
           curl -sSL \
-            -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+            -H "Authorization: Bearer ${GITHUB_TOKEN}" \
             -H "Accept: application/octet-stream" \
             "$ARTIFACT_URL" -o "$TMP_DIR/bundle.zip"
 
@@ -301,11 +302,19 @@ jobs:
           $DC run --rm django-collectstatic
           $DC up -d --force-recreate
           $DC ps
-          EOS
-          )
+          SCRIPT_EOF
 
-          jq -n --arg script "$CMD" \
-            '{commands: ["bash -lc " + ($script|@sh)]}' > ssm-params.json
+          # Substitute the GitHub Actions variables into the script
+          sed -i "s/\${GITHUB_TOKEN}/${{ secrets.GITHUB_TOKEN }}/g" deploy_script.sh
+          sed -i "s/\${GITHUB_REPOSITORY}/${{ github.repository }}/g" deploy_script.sh
+          sed -i "s/\${GITHUB_RUN_ID}/${{ github.run_id }}/g" deploy_script.sh
+
+          # Create SSM parameters JSON
+          jq -n --rawfile script deploy_script.sh \
+            '{commands: [$script]}' > ssm-params.json
+
+          echo "Generated SSM parameters:"
+          cat ssm-params.json
 
           COMMAND_ID=$(aws ssm send-command \
             --document-name "AWS-RunShellScript" \
