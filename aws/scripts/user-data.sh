@@ -2,10 +2,12 @@
 # user-data.sh
 # Bootstrap an Ubuntu 24.04 (ARM64) EC2 for the mow-3-0 backend (stage).
 # - Installs AWS CLI v2 (snap), Docker Engine + Compose v2 (Docker apt repo)
-# - Sets up SSM Agent, SSH deploy key for private GitHub, clones repo
+# - Sets up SSM Agent
+# - Pulls down bootstrap zip from S3 and unpacks
 # - Exports env from SSM to .env
 # - Runs one-shot Django tasks (migrate, collectstatic)
 # - Starts long-running services (caddy, django)
+# - Creates systemd service for auto-restart and boot persistence
 #
 # Safe to re-run (idempotent-ish). Exits on first error.
 
@@ -17,19 +19,12 @@ export PATH="/usr/local/bin:/usr/bin:/bin:/snap/bin:$PATH"
 # -----------------------
 # Config
 # -----------------------
-# TODO: pass this stuff in and do not hard code it.
 REGION="us-east-1"
 PROJECT="mow_3_0"
 ENVIRONMENT="stage"
-
 APP_DIR="/opt/app"
-REPO_SSH="git@github.com:thecodejim/mow-backend.git"  # SSH URL (private repo)
-SSM_DEPLOY_KEY="/mow_3_0/backend/deploy/stage/GH_DEPLOY_KEY"  # SecureString with private key
-
 S3_BUCKET="mow-bootstrap-artifacts-us-east-1"
 S3_KEY="mow-3-0/backend/stage/compose-bundle.zip"
-
-COMPOSE_FILES=(-f docker-compose.base.yml -f docker-compose.prod.yml -f docker-compose.deploy.yml)
 
 # -----------------------
 # Basic OS setup
@@ -124,5 +119,30 @@ sudo -u ubuntu env ECR_URI="$ECR_URI" bash -lc "$DC up -d postgres"
 sudo -u ubuntu env ECR_URI="$ECR_URI" bash -lc "$DC run --rm django-migrate"
 sudo -u ubuntu env ECR_URI="$ECR_URI" bash -lc "$DC run --rm django-collectstatic"
 sudo -u ubuntu env ECR_URI="$ECR_URI" bash -lc "$DC up -d --force-recreate"
+
+# -----------------------
+# Create systemd service for auto-restart and boot persistence
+# -----------------------
+cat > /etc/systemd/system/mow.service << EOF
+[Unit]
+Description=Mow Backend Compose Stack
+After=network.target docker.service
+Requires=docker.service
+
+[Service]
+WorkingDirectory=$APP_DIR
+Environment=ECR_URI=$ECR_URI
+ExecStart=/usr/bin/docker compose --project-directory $APP_DIR -f docker-compose.base.yml -f docker-compose.prod.yml -f docker-compose.deploy.yml up -d
+ExecStop=/usr/bin/docker compose --project-directory $APP_DIR -f docker-compose.base.yml -f docker-compose.prod.yml -f docker-compose.deploy.yml down
+Restart=always
+User=ubuntu
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+# Enable and start the systemd service
+systemctl daemon-reload
+systemctl enable mow.service
 
 echo "✅ first-boot S3 bootstrap completed successfully."
