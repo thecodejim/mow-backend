@@ -22,6 +22,8 @@ services:
 
   postgres:
     image: ${ECR_URI}/mow-3-0/backend/stage/postgres:stage
+    volumes:
+      - /mnt/postgres-data:/var/lib/postgresql/data
 
   otelcol:
     image: ${ECR_URI}/mow-3-0/backend/stage/otelcol:stage

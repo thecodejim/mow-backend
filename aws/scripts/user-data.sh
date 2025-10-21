@@ -33,6 +33,43 @@ apt-get update -y
 apt-get upgrade -y
 apt-get install -y ca-certificates curl gnupg lsb-release jq unzip
 
+# -----------------------
+# Mount Postgres EBS Volume
+# -----------------------
+# On Nitro instances (t4g), /dev/sdb maps to /dev/nvme1n1
+DEVICE_PATH="/dev/nvme1n1"
+MOUNT_POINT="/mnt/postgres-data"
+FILESYSTEM_TYPE="xfs"
+
+echo "Checking for device ${DEVICE_PATH}..."
+# Wait for the device to be available
+while [ ! -b "${DEVICE_PATH}" ]; do
+  echo "Waiting for device ${DEVICE_PATH}..."
+  sleep 2
+done
+
+# Check if the device is already formatted
+if ! blkid -s TYPE -o value "${DEVICE_PATH}" | grep -q "${FILESYSTEM_TYPE}"; then
+  echo "Device ${DEVICE_PATH} is not formatted. Formatting as ${FILESYSTEM_TYPE}..."
+  mkfs.${FILESYSTEM_TYPE} "${DEVICE_PATH}"
+else
+  echo "Device ${DEVICE_PATH} is already formatted."
+fi
+
+# Check if the mount point is already in fstab
+if ! grep -q " ${MOUNT_POINT} " /etc/fstab; then
+  echo "Adding ${MOUNT_POINT} to /etc/fstab..."
+  DEVICE_UUID=$(blkid -s UUID -o value "${DEVICE_PATH}")
+  echo "UUID=${DEVICE_UUID}  ${MOUNT_POINT}  ${FILESYSTEM_TYPE}  defaults,nofail  0  2" >> /etc/fstab
+else
+  echo "${MOUNT_POINT} already in /etc/fstab."
+fi
+
+# Create the mount point directory and mount the volume
+mkdir -p "${MOUNT_POINT}"
+mount -a
+echo "Device ${DEVICE_PATH} mounted to ${MOUNT_POINT}."
+
 # AWS CLI v2 (snap)
 if ! command -v aws >/dev/null 2>&1; then
   snap install aws-cli --classic
