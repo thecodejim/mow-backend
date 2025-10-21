@@ -2,6 +2,15 @@ services:
   django:
     image: ${ECR_URI}/mow-3-0/backend/stage/django:stage
 
+  # one-shots must not build from ./django on the server
+  django-migrate:
+    image: ${ECR_URI}/mow-3-0/backend/stage/django:stage
+    build: {}
+
+  django-collectstatic:
+    image: ${ECR_URI}/mow-3-0/backend/stage/django:stage
+    build: {}
+
   supercronic:
     image: ${ECR_URI}/mow-3-0/backend/stage/supercronic:stage
 

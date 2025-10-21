@@ -9,19 +9,20 @@ It builds on earlier phases where you created your AWS account, IAM Identity Cen
 
 This phase covers:
 
-1. Prerequisites  
-2. Create the EC2 Role and Policy  
+1. Prerequisites
+2. Create the EC2 Role and Policy
 3. Tagging Roles and Instance Profiles  
-4. Create the Security Group  
-5. Create the Key Pair (for SSH)  
-6. Allocate and Tag the Elastic IP  
-7. (Optional but Recommended) Add DNS A Records  
-8. Prepare and Launch the EC2 Instance  
-9. Verify Connectivity  
-10. Confirm the Role and Policy Access  
-11. (Optional) Make It Resilient at Boot (systemd)
-12. Sanity Tests and Troubleshooting  
-13. Using Session Manager (Optional)
+4. Create the Security Group
+5. Create the Key Pair (for SSH)
+6. Allocate and Tag the Elastic IP
+7. (Optional but Recommended) Add DNS A Records
+8. Make the Bootstrap Bundle and Upload to S3
+9. Prepare and Launch the EC2 Instance
+10. Verify Connectivity
+11. Confirm the Role and Policy Access
+12. (Optional) Make It Resilient at Boot (systemd)
+13. Sanity Tests and Troubleshooting
+14. Using Session Manager (Optional)
 
 ---
 
@@ -249,7 +250,98 @@ Once you have the Elastic IP, create A records for your domain before deploying 
 
 ---
 
-## 8. Prepare and Launch the EC2 Instance
+## 8. Make the Bootstrap Bundle and Upload to S3
+
+### Create the Bootstrap Zip
+
+Run from the repo root (puts files at the zip root):
+
+```bash
+zip -j compose-bundle.zip \
+  docker-compose.base.yml \
+  docker-compose.prod.yml \
+  docker-compose.deploy.yml \
+  aws/scripts/ssm-to-env.sh
+```
+
+### Create & Tag the S3 Bucket, Upload the Bundle
+
+```bash
+REGION="us-east-1"
+BUCKET="mow-bootstrap-artifacts-${REGION}"
+PROJECT_PATH="mow-3-0/backend/stage"
+PROFILE="admin-cli-sso"
+
+# Create bucket (special case: us-east-1 has no LocationConstraint)
+aws s3api create-bucket \
+  --bucket "$BUCKET" \
+  --region "$REGION" \
+  --profile "$PROFILE" || true
+
+# Tag bucket
+aws s3api put-bucket-tagging \
+  --bucket "$BUCKET" \
+  --tagging '{
+    "TagSet": [
+      {"Key": "Name", "Value": "mow-3-0-backend-stage-bootstrap"},
+      {"Key": "mow:project", "Value": "mow-3-0"},
+      {"Key": "mow:component", "Value": "backend"},
+      {"Key": "mow:environment", "Value": "stage"},
+      {"Key": "mow:owner", "Value": "james"},
+      {"Key": "mow:managed-by", "Value": "manual"},
+      {"Key": "mow:cost-center", "Value": "ops-aws-s3"},
+      {"Key": "mow:repo", "Value": "github.com/your-org/mow-backend"},
+      {"Key": "mow:version", "Value": "backend@2025.10.0"}
+    ]
+  }' \
+  --profile "$PROFILE"
+
+# Upload bundle
+aws s3 cp compose-bundle.zip \
+  "s3://${BUCKET}/${PROJECT_PATH}/compose-bundle.zip" \
+  --region "$REGION" \
+  --profile "$PROFILE" \
+  --sse AES256
+```
+
+### Give the EC2 Instance Role Read Access to the S3 Bundle
+
+```bash
+INSTANCE_ROLE_NAME=mow-3-0-backend-ec2-stage-ssm-reader
+BUCKET=mow-bootstrap-artifacts-us-east-1
+PREFIX=mow-3-0/backend/stage/
+
+cat > /tmp/s3-read-bootstrap.json <<EOF
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ListBucketPrefix",
+      "Effect": "Allow",
+      "Action": [ "s3:ListBucket" ],
+      "Resource": "arn:aws:s3:::${BUCKET}",
+      "Condition": { "StringLike": { "s3:prefix": [ "${PREFIX}*" ] } }
+    },
+    {
+      "Sid": "GetObjectsUnderPrefix",
+      "Effect": "Allow",
+      "Action": [ "s3:GetObject" ],
+      "Resource": "arn:aws:s3:::${BUCKET}/${PREFIX}*"
+    }
+  ]
+}
+EOF
+
+aws iam put-role-policy \
+  --role-name "$INSTANCE_ROLE_NAME" \
+  --policy-name s3-read-bootstrap \
+  --policy-document file:///tmp/s3-read-bootstrap.json
+```
+
+
+---
+
+## 9. Prepare and Launch the EC2 Instance
 
 ### Get the Latest Ubuntu 24.04 ARM64 AMI
 
@@ -344,7 +436,7 @@ aws ec2 describe-addresses \
 
 ---
 
-## 9. Verify Connectivity
+## 10. Verify Connectivity
 
 * **SSH access:**
 
@@ -357,7 +449,7 @@ aws ec2 describe-addresses \
 
 ---
 
-## 10. Confirm Role and Policy Access
+## 11. Confirm Role and Policy Access
 
 Use the IAM policy simulator to confirm the instance role has access only to stage:
 
@@ -379,7 +471,7 @@ Result should show `Decision: allowed`.
 
 ---
 
-## 11. Sanity Tests and Troubleshooting
+## 12. Sanity Tests and Troubleshooting
 
 * **SSH Connection** – If it times out, confirm your IP hasn’t changed and matches your SG rule.
 * **Logs** – Check with `sudo journalctl -u cloud-init` and `docker compose logs -f`.
@@ -387,7 +479,7 @@ Result should show `Decision: allowed`.
 
 ---
 
-## 12. (Optional) Make It Resilient at Boot
+## 13. (Optional) Make It Resilient at Boot
 
 You can ensure Docker Compose starts automatically after reboot by creating a systemd service file:
 
@@ -419,7 +511,7 @@ sudo systemctl start mow.service
 
 ---
 
-## 13. (Optional) Using Session Manager
+## 14. (Optional) Using Session Manager
 
 For environments without SSH or key pairs, you can connect via SSM Session Manager:
 

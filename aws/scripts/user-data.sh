@@ -10,11 +10,12 @@
 # Safe to re-run (idempotent-ish). Exits on first error.
 
 set -euo pipefail
+set -x
 export DEBIAN_FRONTEND=noninteractive
 export PATH="/usr/local/bin:/usr/bin:/bin:/snap/bin:$PATH"
 
 # -----------------------
-# Config (adjust if needed)
+# Config
 # -----------------------
 # TODO: pass this stuff in and do not hard code it.
 REGION="us-east-1"
@@ -25,14 +26,17 @@ APP_DIR="/opt/app"
 REPO_SSH="git@github.com:thecodejim/mow-backend.git"  # SSH URL (private repo)
 SSM_DEPLOY_KEY="/mow_3_0/backend/deploy/stage/GH_DEPLOY_KEY"  # SecureString with private key
 
-COMPOSE_FILES=(-f docker-compose.base.yml -f docker-compose.prod.yml)
+S3_BUCKET="mow-bootstrap-artifacts-us-east-1"
+S3_KEY="mow-3-0/backend/stage/compose-bundle.zip"
+
+COMPOSE_FILES=(-f docker-compose.base.yml -f docker-compose.prod.yml -f docker-compose.deploy.yml)
 
 # -----------------------
 # Basic OS setup
 # -----------------------
 apt-get update -y
 apt-get upgrade -y
-apt-get install -y ca-certificates curl gnupg lsb-release git jq unzip
+apt-get install -y ca-certificates curl gnupg lsb-release jq unzip
 
 # AWS CLI v2 (snap)
 if ! command -v aws >/dev/null 2>&1; then
@@ -45,7 +49,7 @@ if ! systemctl is-enabled --quiet snap.amazon-ssm-agent.amazon-ssm-agent.service
   systemctl enable --now snap.amazon-ssm-agent.amazon-ssm-agent.service || true
 fi
 
-# Docker Engine + Compose v2 from Docker's official apt repo
+# Docker Engine + Compose v2
 if ! command -v docker >/dev/null 2>&1; then
   apt-get remove -y docker docker.io containerd runc || true
   install -m 0755 -d /etc/apt/keyrings
@@ -67,79 +71,58 @@ else
 fi
 
 # -----------------------
-# App dir
+# App dir & bootstrap from S3
 # -----------------------
 mkdir -p "$APP_DIR"
 chown ubuntu:ubuntu "$APP_DIR"
 
-# -----------------------
-# SSH deploy key from SSM and GitHub known_hosts
-# -----------------------
-mkdir -p /home/ubuntu/.ssh
-chmod 700 /home/ubuntu/.ssh
-
-# Fetch deploy key (SecureString) and write to id_ed25519
-aws ssm get-parameter \
-  --name "$SSM_DEPLOY_KEY" \
-  --with-decryption \
-  --region "$REGION" \
-  --query 'Parameter.Value' \
-  --output text > /home/ubuntu/.ssh/id_ed25519
-
-chmod 600 /home/ubuntu/.ssh/id_ed25519
-chown ubuntu:ubuntu /home/ubuntu/.ssh/id_ed25519
-
-# Add GitHub to known_hosts
-if ! grep -q "github.com" /home/ubuntu/.ssh/known_hosts 2>/dev/null; then
-  ssh-keyscan -H github.com >> /home/ubuntu/.ssh/known_hosts
-fi
-chmod 644 /home/ubuntu/.ssh/known_hosts
-chown ubuntu:ubuntu /home/ubuntu/.ssh/known_hosts
-
-# -----------------------
-# Clone or update repo
-# -----------------------
-if [ ! -d "$APP_DIR/.git" ]; then
-  sudo -u ubuntu GIT_SSH_COMMAND='ssh -i /home/ubuntu/.ssh/id_ed25519 -o IdentitiesOnly=yes' \
-    git clone "$REPO_SSH" "$APP_DIR"
-else
-  pushd "$APP_DIR" >/dev/null
-  sudo -u ubuntu GIT_SSH_COMMAND='ssh -i /home/ubuntu/.ssh/id_ed25519 -o IdentitiesOnly=yes' \
-    git pull --ff-only
-  popd >/dev/null
-fi
+# --- Bootstrap from S3 (force an absolute /tmp path) ---
+TMP_DIR="$(mktemp -d /tmp/mow-bundle.XXXXXXXX)"
+aws s3 cp "s3://${S3_BUCKET}/${S3_KEY}" "$TMP_DIR/bundle.zip" --region "$REGION"
+# Fix ownership and permissions
+chown ubuntu:ubuntu "$TMP_DIR" "$TMP_DIR/bundle.zip"
+chmod 644 "$TMP_DIR/bundle.zip"
+# sanity check the file exists and is non-empty
+test -s "$TMP_DIR/bundle.zip"
+sudo -u ubuntu unzip -o "$TMP_DIR/bundle.zip" -d "$APP_DIR"
+sudo -u ubuntu chmod +x "$APP_DIR/ssm-to-env.sh"
 
 # -----------------------
 # Export env from SSM → .env
 # -----------------------
-if [ ! -x "$APP_DIR/aws/scripts/ssm-to-env.sh" ]; then
-  echo "ERROR: Missing or non-executable $APP_DIR/aws/scripts/ssm-to-env.sh" >&2
+if [ ! -x "$APP_DIR/ssm-to-env.sh" ]; then
+  echo "ERROR: Missing or non-executable $APP_DIR/ssm-to-env.sh" >&2
   exit 1
 fi
-
-sudo -u ubuntu "$APP_DIR/aws/scripts/ssm-to-env.sh" - "$REGION" "$PROJECT" "$ENVIRONMENT" "$APP_DIR/.env"
+sudo -u ubuntu "$APP_DIR/ssm-to-env.sh" - "$REGION" "$PROJECT" "$ENVIRONMENT" "$APP_DIR/.env"
 
 # -----------------------
-# Build/pull images and run one-shots (migrate + collectstatic)
+# ECR login + compose (as ubuntu)
 # -----------------------
-pushd "$APP_DIR" >/dev/null
+ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text --region "$REGION")"
+ECR_URI="$ACCOUNT_ID.dkr.ecr.$REGION.amazonaws.com"
 
-# Pull bases and build images (safe to re-run)
-sudo -u ubuntu docker compose "${COMPOSE_FILES[@]}" pull || true
-sudo -u ubuntu docker compose "${COMPOSE_FILES[@]}" build --pull
+# login to ECR *as ubuntu* so its docker config has creds
+sudo -u ubuntu env REGION="$REGION" ECR_URI="$ECR_URI" PATH="$PATH" bash -lc '
+  aws ecr get-login-password --region "$REGION" \
+    | docker login --username AWS --password-stdin "$ECR_URI"
+'
 
-# Bring Postgres up first for healthchecks
-sudo -u ubuntu docker compose "${COMPOSE_FILES[@]}" up -d postgres || true
+# persist ECR_URI for compose and future ad-hoc use
+echo "ECR_URI=$ECR_URI" | sudo -u ubuntu tee -a "$APP_DIR/.env" >/dev/null
 
-# Run DB migrations once per deploy
-sudo -u ubuntu docker compose "${COMPOSE_FILES[@]}" run --rm django-migrate
+# always point compose at the app dir (so it reads that .env)
+DC="docker compose \
+  --project-directory \"$APP_DIR\" \
+  -f \"$APP_DIR/docker-compose.base.yml\" \
+  -f \"$APP_DIR/docker-compose.prod.yml\" \
+  -f \"$APP_DIR/docker-compose.deploy.yml\""
 
-# Collect static files once per deploy
-sudo -u ubuntu docker compose "${COMPOSE_FILES[@]}" run --rm django-collectstatic
+# run all compose commands as ubuntu *with* ECR_URI in env
+sudo -u ubuntu env ECR_URI="$ECR_URI" bash -lc "$DC pull"
+sudo -u ubuntu env ECR_URI="$ECR_URI" bash -lc "$DC up -d postgres"
+sudo -u ubuntu env ECR_URI="$ECR_URI" bash -lc "$DC run --rm django-migrate"
+sudo -u ubuntu env ECR_URI="$ECR_URI" bash -lc "$DC run --rm django-collectstatic"
+sudo -u ubuntu env ECR_URI="$ECR_URI" bash -lc "$DC up -d --force-recreate"
 
-# Bring up the app
-sudo -u ubuntu docker compose "${COMPOSE_FILES[@]}" up -d
-
-popd >/dev/null
-
-echo "✅ user-data completed successfully."
+echo "✅ first-boot S3 bootstrap completed successfully."
