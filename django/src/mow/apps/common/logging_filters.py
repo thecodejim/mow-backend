@@ -1,6 +1,7 @@
 import logging
 import re
 
+
 class RedactGoogleKeyFilter(logging.Filter):
     _patterns = [
         re.compile(r'([?&][^&]*key=)[^&]+', re.I),  # URL query params: ?key=... &api_key=...

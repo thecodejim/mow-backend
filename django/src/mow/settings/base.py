@@ -273,9 +273,7 @@ LOGGING = {
     'version': 1,
     'disable_existing_loggers': False,
     'filters': {
-    'redact_google_key': {
-        '()': 'mow.apps.common.logging_filters.RedactGoogleKeyFilter'
-        },
+        'redact_google_key': {'()': 'mow.apps.common.logging_filters.RedactGoogleKeyFilter'},
     },
     'formatters': {
         'verbose': {

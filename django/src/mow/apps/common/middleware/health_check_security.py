@@ -2,6 +2,7 @@ from django.http import HttpResponseForbidden
 
 import mow.env as appenv
 
+
 class HealthCheckSecurityMiddleware:
     PROTECTED_PATHS = ('/health/', '/metrics', '/metrics/')
 
