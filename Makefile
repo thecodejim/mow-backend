@@ -14,6 +14,13 @@ help: ## Show this help message
 	@grep -hE '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
 	| awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-30s\033[0m %s\n", $$1, $$2}'
 
+# git hooks
+
+.PHONY: git-hooks
+
+git-hooks: ## Install git hooks (Conventional Commits enforcement)
+	@bash ./install-git-hooks.sh
+
 # environment
 
 DOCKER_COMPOSE_DEV := docker compose -f docker-compose.base.yml -f docker-compose.dev.yml

@@ -1,0 +1,12 @@
+{
+  "release-type": "python",
+  "packages": {
+    ".": {
+      "package-name": "mow-backend",
+      "changelog-path": "CHANGELOG.md",
+      "extra-files": [
+        "__version__.py"
+      ]
+    }
+  }
+}

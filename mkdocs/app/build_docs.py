@@ -5,6 +5,7 @@ from jinja2 import Template
 
 HERE = Path(__file__).parent
 
+
 @dataclass
 class BuildConfig:
     gh_repos: str
@@ -16,6 +17,7 @@ class BuildConfig:
     api_url: str
     out_dev: str
     out_api: str
+
 
 def parse_repos(gh_repos_csv: str):
     """
@@ -38,10 +40,11 @@ def parse_repos(gh_repos_csv: str):
         else:
             org, name = raw.split("/", 1)
             url = f"https://github.com/{org}/{name}.git"
-        repos.append({"org":org, "name":name, "url":url, "branch":branch})
+        repos.append({"org": org, "name": name, "url": url, "branch": branch})
     return repos
 
-def git_clone_or_pull(repo_url: str, dest: Path, branch: str|None, pat: str):
+
+def git_clone_or_pull(repo_url: str, dest: Path, branch: str | None, pat: str):
     # Inject PAT into https URL (read-only)
     if pat and repo_url.startswith("https://"):
         url = repo_url.replace("https://", f"https://{pat}@")
@@ -49,12 +52,13 @@ def git_clone_or_pull(repo_url: str, dest: Path, branch: str|None, pat: str):
         url = repo_url
     if (dest / ".git").exists():
         # fetch
-        subprocess.run(["git","-C",str(dest),"fetch","--all","--prune","--quiet"], check=True)
+        subprocess.run(["git", "-C", str(dest), "fetch", "--all", "--prune", "--quiet"], check=True)
     else:
-        subprocess.run(["git","clone","--depth","1",url,str(dest)], check=True)
+        subprocess.run(["git", "clone", "--depth", "1", url, str(dest)], check=True)
     if branch:
-        subprocess.run(["git","-C",str(dest),"checkout","-q",branch], check=True)
-        subprocess.run(["git","-C",str(dest),"pull","--ff-only","--quiet"], check=True)
+        subprocess.run(["git", "-C", str(dest), "checkout", "-q", branch], check=True)
+        subprocess.run(["git", "-C", str(dest), "pull", "--ff-only", "--quiet"], check=True)
+
 
 def copy_docs_sources(repos, workspace: Path, cfg: BuildConfig):
     site_docs = workspace / "site_docs"
@@ -65,7 +69,7 @@ def copy_docs_sources(repos, workspace: Path, cfg: BuildConfig):
         slug = f"{r['org']}-{r['name']}"
         dest = workspace / "repos" / slug
         dest.mkdir(parents=True, exist_ok=True)
-        git_clone_or_pull(r["url"], dest, r["branch"], os.getenv("GH_PAT",""))
+        git_clone_or_pull(r["url"], dest, r["branch"], os.getenv("GH_PAT", ""))
 
         docs_dir = dest / "docs"
         if not docs_dir.exists():
@@ -90,6 +94,21 @@ def copy_docs_sources(repos, workspace: Path, cfg: BuildConfig):
     )
     return site_docs
 
+
+def copy_changelog_if_exists(site_docs: Path):
+    """
+    Copy CHANGELOG.md from /opt/app if it exists into the docs root.
+    This makes it available as a top-level page in the site.
+    """
+    changelog_src = Path("/opt/app/CHANGELOG.md")
+    if changelog_src.exists():
+        changelog_dst = site_docs / "changelog.md"
+        shutil.copy2(changelog_src, changelog_dst)
+        print(f"✓ Copied CHANGELOG.md to docs")
+    else:
+        print(f"⚠ CHANGELOG.md not found at {changelog_src}")
+
+
 def _safe_clean_dir(dir_path: Path):
     """
     Remove *contents* of a directory but keep the directory itself.
@@ -105,6 +124,7 @@ def _safe_clean_dir(dir_path: Path):
         except Exception as e:
             print(f"warn: could not remove {entry}: {e}")
 
+
 def _sync_tree(src: Path, dst: Path):
     """
     Copy src/* into dst/, after clearing dst contents.
@@ -117,6 +137,7 @@ def _sync_tree(src: Path, dst: Path):
         else:
             shutil.copy2(item, target)
 
+
 def render_mkdocs_yaml(workspace: Path, cfg: BuildConfig):
     tpl = (HERE / "mkdocs.yml.j2").read_text()
     yaml = Template(tpl).render(
@@ -128,13 +149,15 @@ def render_mkdocs_yaml(workspace: Path, cfg: BuildConfig):
     mk.write_text(yaml)
     return mk
 
+
 def build_mkdocs(mkdocs_yaml: Path, output_dir: Path):
     # Build to a temp dir first (atomic-ish), then sync into the bind mount
     with tempfile.TemporaryDirectory() as tmpbuild:
         tmp_out = Path(tmpbuild) / "site"
-        subprocess.run(["mkdocs","build","-f",str(mkdocs_yaml),"-d",str(tmp_out)], check=True)
+        subprocess.run(["mkdocs", "build", "-f", str(mkdocs_yaml), "-d", str(tmp_out)], check=True)
         output_dir.mkdir(parents=True, exist_ok=True)
         _sync_tree(tmp_out, output_dir)
+
 
 def build_swagger_ui(workspace: Path, cfg: BuildConfig):
     out_api = Path(cfg.out_api)
@@ -154,7 +177,7 @@ def build_swagger_ui(workspace: Path, cfg: BuildConfig):
             # fallback message
             openapi_json.write_text('{"openapi":"3.0.0","info":{"title":"API","version":"0.0.0"},"paths":{}}')
         else:
-            if src.suffix.lower() in (".yaml",".yml"):
+            if src.suffix.lower() in (".yaml", ".yml"):
                 # quick yaml -> json
                 import yaml, json as _json
                 with open(src, "r") as f:
@@ -169,6 +192,7 @@ def build_swagger_ui(workspace: Path, cfg: BuildConfig):
     # Write a Swagger UI index that loads /api/openapi.json
     (out_api / "index.html").write_text((HERE / "swagger_index.html").read_text())
 
+
 def run_build(cfg: BuildConfig, trigger: str, payload):
     print(f"==> Building docs (trigger={trigger})")
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -179,7 +203,10 @@ def run_build(cfg: BuildConfig, trigger: str, payload):
             raise RuntimeError("GH_REPOS is empty or invalid")
 
         # 1) gather docs
-        copy_docs_sources(repos, workspace, cfg)
+        site_docs = copy_docs_sources(repos, workspace, cfg)
+
+        # 1.5) Copy changelog from host if available
+        copy_changelog_if_exists(site_docs)
 
         # 2) mkdocs.yml
         mkdocs_yaml = render_mkdocs_yaml(workspace, cfg)
