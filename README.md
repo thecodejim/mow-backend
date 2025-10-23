@@ -6,7 +6,6 @@
 
 Django backend application with Docker-based deployment and automated releases.
 
-
 ## Features
 
 - 🚀 Automated releases with Release-Please
