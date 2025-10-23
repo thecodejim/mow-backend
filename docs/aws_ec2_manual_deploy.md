@@ -17,12 +17,13 @@ This phase covers:
 6. Allocate and Tag the Elastic IP
 7. (Optional but Recommended) Add DNS A Records
 8. Make the Bootstrap Bundle and Upload to S3
-9. Prepare and Launch the EC2 Instance
-10. Verify Connectivity
-11. Confirm the Role and Policy Access
-12. (Optional) Make It Resilient at Boot (systemd)
-13. Sanity Tests and Troubleshooting
-14. Using Session Manager (Optional)
+9. Build and Push Images to ECR
+10. Prepare and Launch the EC2 Instance
+11. Verify Connectivity
+12. Confirm the Role and Policy Access
+13. (Optional) Make It Resilient at Boot (systemd)
+14. Sanity Tests and Troubleshooting
+15. Using Session Manager (Optional)
 
 ---
 
@@ -67,14 +68,18 @@ aws iam create-role \
 --profile admin-cli-sso
 ````
 
-### Attach Policy (Stage-Only SSM Read)
+### Attach Policy (Stage-Only SSM Read + EC2 Describe)
 
-Use the stage-only policy:
+Attach a single inline policy combining both SSM stage-only read access and EC2 describe permissions to the `mow-3-0-backend-ec2-stage-ssm-reader` role.
+
+AllowListByPathForProject, AllowStageRead, DenyNonStageSingleGets and DecryptViaSSMOnly are needed to read ssm params (env vars).
+
+AllowEC2Describe is needed in user-data.sh to format the postgres-data volume.
 
 ```bash
 aws iam put-role-policy \
   --role-name mow-3-0-backend-ec2-stage-ssm-reader \
-  --policy-name mow-3-0-backend-ec2-stage-ssm-read \
+  --policy-name mow-3-0-backend-ec2-stage-ssm-read-and-ec2-describe \
   --policy-document '{
         "Version": "2012-10-17",
         "Statement": [
@@ -115,6 +120,15 @@ aws iam put-role-policy \
                         "kms:ViaService": "ssm.us-east-1.amazonaws.com"
                     }
                 }
+            },
+            {
+                "Sid": "AllowEC2Describe",
+                "Effect": "Allow",
+                "Action": [
+                    "ec2:DescribeVolumes",
+                    "ec2:DescribeInstances"
+                ],
+                "Resource": "*"
             }
         ]
     }' \
@@ -341,7 +355,60 @@ aws iam put-role-policy \
 
 ---
 
-## 9. Prepare and Launch the EC2 Instance
+## 9. **Build and Push Images to ECR**
+
+Before launching your new instance, you must ensure your latest Docker images are built and pushed to AWS ECR.
+These will be the same images your EC2 instance will pull on startup.
+
+### Build and Push Script
+
+From your repo root, run:
+
+```bash
+chmod +x aws/scripts/build-and-push-ecr.sh
+```
+
+Then build and push all backend images:
+
+```bash
+./aws/scripts/build-and-push-ecr.sh --profile admin-cli-sso
+```
+
+This will:
+
+* Build multi-arch images (`linux/amd64,linux/arm64`)
+* Push them to ECR under both `:<SHA>` and `:stage` tags
+* Automatically create any missing ECR repositories under:
+
+  ```
+  <account>.dkr.ecr.us-east-1.amazonaws.com/mow-3-0/backend/stage/<image>
+  ```
+
+### Useful Options
+
+* Build only selected images:
+
+  ```bash
+  ./aws/scripts/build-and-push-ecr.sh --profile admin-cli-sso --images django,caddy
+  ```
+
+* Dry run (no push):
+
+  ```bash
+  ./aws/scripts/build-and-push-ecr.sh --profile admin-cli-sso --dry-run
+  ```
+
+* Skip updating the moving `:stage` tag:
+
+  ```bash
+  ./aws/scripts/build-and-push-ecr.sh --profile admin-cli-sso --no-stage
+  ```
+
+Once this completes successfully, your EC2 instance can pull images tagged as `:stage` during deployment.
+
+---
+
+## 10. Prepare and Launch the EC2 Instance
 
 ### Get the Latest Ubuntu 24.04 ARM64 AMI
 
@@ -436,7 +503,7 @@ aws ec2 describe-addresses \
 
 ---
 
-## 10. Verify Connectivity
+## 11. Verify Connectivity
 
 * **SSH access:**
 
@@ -449,7 +516,7 @@ aws ec2 describe-addresses \
 
 ---
 
-## 11. Confirm Role and Policy Access
+## 12. Confirm Role and Policy Access
 
 Use the IAM policy simulator to confirm the instance role has access only to stage:
 
@@ -471,7 +538,7 @@ Result should show `Decision: allowed`.
 
 ---
 
-## 12. Sanity Tests and Troubleshooting
+## 13. Sanity Tests and Troubleshooting
 
 * **SSH Connection** – If it times out, confirm your IP hasn’t changed and matches your SG rule.
 * **Logs** – Check with `sudo journalctl -u cloud-init` and `docker compose logs -f`.
@@ -479,7 +546,7 @@ Result should show `Decision: allowed`.
 
 ---
 
-## 13. (Optional) Make It Resilient at Boot
+## 14. (Optional) Make It Resilient at Boot
 
 You can ensure Docker Compose starts automatically after reboot by creating a systemd service file:
 
@@ -511,7 +578,7 @@ sudo systemctl start mow.service
 
 ---
 
-## 14. (Optional) Using Session Manager
+## 15. (Optional) Using Session Manager
 
 For environments without SSH or key pairs, you can connect via SSM Session Manager:
 

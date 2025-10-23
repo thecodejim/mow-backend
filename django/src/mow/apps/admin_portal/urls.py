@@ -11,6 +11,7 @@ urlpatterns = [
     path('login/', views.login_view, name='login'),
     path('logout/', views.logout_view, name='logout'),
     path('dj-admin/', admin.site.urls),
+    path('accounts/', include('django.contrib.auth.urls')),
     path('reports/', include('mow.apps.admin_portal.reports.urls')),
     path('routes/', include('mow.apps.admin_portal.routes.urls')),
     path('orders/', include('mow.apps.admin_portal.orders.urls')),

@@ -13,6 +13,8 @@ case "$MODE" in
     export DJANGO_MIGRATE_FLAGS="${DJANGO_MIGRATE_FLAGS:-}"         # e.g., ""
     python manage.py migrate "${DJANGO_MIGRATE_FLAGS}"              # always migrate in dev for convenience
     python manage.py collectstatic --noinput                        # always collect static in dev for convenience
+    # Create the first admin if none exists; prints the link in DEBUG
+    python manage.py bootstrap_admin
     ;;
 
   prod)

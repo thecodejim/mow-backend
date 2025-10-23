@@ -28,20 +28,18 @@ SESSION_CACHE_ALIAS = 'default'
 
 SESSION_COOKIE_SECURE = True
 SESSION_COOKIE_HTTPONLY = True
-
-# INFO: This may break cross-site flows - may need to tune in prod
-SESSION_COOKIE_SAMESITE = 'Strict'
+SESSION_COOKIE_SAMESITE = 'Lax'
 
 
 # Password validation - prod overrides
 # Require strong passwords in production
 AUTH_PASSWORD_VALIDATORS = [
     {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},
-    {'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator', 'OPTIONS': {'min_length': 12}},
+    {'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator', 'OPTIONS': {'min_length': 8}},
     {'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator'},
     {'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator'},
 ]
-
+PASSWORD_RESET_TIMEOUT = 3600  # 1 hour
 
 # Static files (CSS, JavaScript, Images) - prod overrides
 # Use Django's manifest static file serving in production for cache-busting

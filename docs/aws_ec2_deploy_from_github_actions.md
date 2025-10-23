@@ -1,7 +1,3 @@
-Absolutely—here’s your guide updated for the **new flow** and **new ECR repos**, with **minimal changes** to keep your diff small. I’ve only touched the parts that needed changes (ECR repos, deploy compose, workflow notes). Everything else is unchanged.
-
----
-
 # GitHub Actions + AWS Stage Deploy Setup (Backend)
 
 This guide walks you through setting up **GitHub Actions** to build, push, and deploy Docker images for the **mow-3-0 backend (stage environment)** using **AWS ECR** and **AWS SSM RunCommand**.

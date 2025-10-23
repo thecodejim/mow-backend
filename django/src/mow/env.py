@@ -35,7 +35,7 @@ env = environ.Env(
     # Email
     EMAIL_HOST_USER=(str, 'change-me-in-production'),
     EMAIL_HOST_PASSWORD=(str, 'change-me-in-production'),
-    DEFAULT_FROM_EMAIL=(str, 'change-me-in-production'),
+    DEFAULT_FROM_EMAIL=(str, ''),
     SERVER_EMAIL=(str, 'change-me-in-production'),
     # Cache
     DISABLE_CACHE_IN_DEV=(bool, True),
@@ -52,6 +52,9 @@ env = environ.Env(
     DOMAIN_NAME=(str, ''),
     ADMIN_DOMAIN=(str, ''),
     PORTAL_DOMAIN=(str, ''),
+    ADMIN_USERNAME=(str, ''),
+    ADMIN_EMAIL=(str, ''),
+    ADMIN_ROLE=(str, ''),
     # Google Maps
     GOOGLE_MAPS_BROWSER_API_KEY=(str, ''),
     GOOGLE_MAPS_SERVER_API_KEY=(str, ''),
@@ -112,6 +115,7 @@ def get_str(env_var: str, default: str = '') -> str:
 
 
 # Validation
+# TODO: clean this up and ensure all prod values are checked
 def validate_production_environment():
     """Validate that production-critical settings are configured."""
     errors = []

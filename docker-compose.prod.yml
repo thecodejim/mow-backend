@@ -20,6 +20,16 @@ x-django-one-shot: &django-one-shot
     POSTGRES_USER: ${POSTGRES_USER}
     POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     DATABASE_URL: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${POSTGRES_HOST:-postgres}:${POSTGRES_PORT:-5432}/${POSTGRES_DB}"
+    SECRET_KEY: ${SECRET_KEY}
+    ADMIN_USERNAME: ${ADMIN_USERNAME}
+    ADMIN_EMAIL: ${ADMIN_EMAIL}
+    ADMIN_ROLE: ${ADMIN_ROLE}
+    ADMIN_DOMAIN: ${ADMIN_DOMAIN}
+    DOMAIN_NAME: ${DOMAIN_NAME}
+    EMAIL_HOST_USER: ${EMAIL_HOST_USER}
+    EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD}
+    DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL}
+    SERVER_EMAIL: ${SERVER_EMAIL}
 
 services:
   caddy:
@@ -55,6 +65,16 @@ services:
       - backend
     restart: no
 
+  django-bootstrap-admin:
+    <<: *django-one-shot
+    command: [ "python", "manage.py", "bootstrap_admin" ]
+    depends_on:
+      django-migrate:
+        condition: service_completed_successfully
+    networks:
+      - backend
+    restart: no
+
   django:
     build:
       target: production
@@ -81,6 +101,8 @@ services:
       django-migrate:
         condition: service_completed_successfully
       django-collectstatic:
+        condition: service_completed_successfully
+      django-bootstrap-admin:
         condition: service_completed_successfully
 
   postgres:

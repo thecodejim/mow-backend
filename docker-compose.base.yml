@@ -108,6 +108,9 @@ services:
       DOMAIN_NAME: ${DOMAIN_NAME}
       ADMIN_DOMAIN: ${ADMIN_DOMAIN}
       PORTAL_DOMAIN: ${PORTAL_DOMAIN}
+      ADMIN_USERNAME: ${ADMIN_USERNAME}
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      ADMIN_ROLE: ${ADMIN_ROLE}
     depends_on:
       postgres:
         condition: service_healthy

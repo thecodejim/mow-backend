@@ -11,6 +11,10 @@ services:
     image: ${ECR_URI}/mow-3-0/backend/stage/django:stage
     build: {}
 
+  django-bootstrap-admin:
+    image: ${ECR_URI}/mow-3-0/backend/stage/django:stage
+    build: {}
+
   supercronic:
     image: ${ECR_URI}/mow-3-0/backend/stage/supercronic:stage
 

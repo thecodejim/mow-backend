@@ -1,14 +1,6 @@
 #!/usr/bin/env bash
 # user-data.sh
 # Bootstrap an Ubuntu 24.04 (ARM64) EC2 for the mow-3-0 backend (stage).
-# - Installs AWS CLI v2 (snap), Docker Engine + Compose v2 (Docker apt repo)
-# - Sets up SSM Agent
-# - Pulls down bootstrap zip from S3 and unpacks
-# - Exports env from SSM to .env
-# - Runs one-shot Django tasks (migrate, collectstatic)
-# - Starts long-running services (caddy, django)
-# - Creates systemd service for auto-restart and boot persistence
-#
 # Safe to re-run (idempotent-ish). Exits on first error.
 
 set -euo pipefail
@@ -36,12 +28,28 @@ apt-get install -y ca-certificates curl gnupg lsb-release jq unzip
 # -----------------------
 # Mount Postgres EBS Volume
 # -----------------------
-# On Nitro instances (t4g), /dev/sdb maps to /dev/nvme1n1
-DEVICE_PATH="/dev/nvme1n1"
 MOUNT_POINT="/mnt/postgres-data"
 FILESYSTEM_TYPE="xfs"
 
-echo "Checking for device ${DEVICE_PATH}..."
+# Find the data volume (disk with no partitions)
+echo "Detecting data volume (disk with no partitions)..."
+
+DEVICE_PATH=""
+for dev in /dev/nvme*n1; do
+    if ! lsblk "$dev" | grep -q part; then
+        DEVICE_PATH="$dev"
+        echo "Found data disk: $DEVICE_PATH"
+        break
+    fi
+done
+
+if [ -z "$DEVICE_PATH" ] || [ ! -b "$DEVICE_PATH" ]; then
+    echo "ERROR: No unpartitioned data disk found" >&2
+    echo "Available devices:"
+    lsblk -o NAME,SIZE,TYPE
+    exit 1
+fi
+
 # Wait for the device to be available
 while [ ! -b "${DEVICE_PATH}" ]; do
   echo "Waiting for device ${DEVICE_PATH}..."
@@ -155,6 +163,7 @@ sudo -u ubuntu env ECR_URI="$ECR_URI" bash -lc "$DC pull"
 sudo -u ubuntu env ECR_URI="$ECR_URI" bash -lc "$DC up -d postgres"
 sudo -u ubuntu env ECR_URI="$ECR_URI" bash -lc "$DC run --rm django-migrate"
 sudo -u ubuntu env ECR_URI="$ECR_URI" bash -lc "$DC run --rm django-collectstatic"
+sudo -u ubuntu env ECR_URI="$ECR_URI" bash -lc "$DC run --rm django-bootstrap-admin"
 sudo -u ubuntu env ECR_URI="$ECR_URI" bash -lc "$DC up -d --force-recreate"
 
 # -----------------------

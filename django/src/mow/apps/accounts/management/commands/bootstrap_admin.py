@@ -20,6 +20,17 @@ def _confirm_path(uidb64: str, token: str) -> str:
     # We included auth URLs at /accounts/, so we can rely on Django's default route pattern.
     return f"/accounts/reset/{uidb64}/{token}/"
 
+def _format_timeout(seconds: int) -> str:
+    # Convert seconds into hours and minutes, e.g. "1 hour 0 minutes", "2 hours 30 minutes"
+    hours = seconds // 3600
+    minutes = (seconds % 3600) // 60
+    parts = []
+    if hours:
+        parts.append(f"{hours} hour{'s' if hours != 1 else ''}")
+    if minutes or not parts:
+        parts.append(f"{minutes} minute{'s' if minutes != 1 else ''}")
+    return " and ".join(parts)
+
 class Command(BaseCommand):
     help = "Create the first admin (if none exist) with an unusable password and provide a one-time password set link."
 
@@ -59,12 +70,27 @@ class Command(BaseCommand):
 
         # Ensure flags + unusable password
         changed = False
-        if not user.is_staff: user.is_staff = True; changed = True
-        if not user.is_superuser: user.is_superuser = True; changed = True
-        desired_role = getattr(User.Role, role_value, getattr(User.Role, "ADMIN", "ADMIN"))
+
+        # Set staff and superuser flags
+        if not user.is_staff:
+            user.is_staff = True
+            changed = True
+
+        if not user.is_superuser:
+            user.is_superuser = True
+            changed = True
+
+        # Set role with fallback to ADMIN
+        desired_role = getattr(User.Role, role_value, User.Role.ADMIN)
         if getattr(user, "role", None) != desired_role:
-            user.role = desired_role; changed = True
-        user.set_unusable_password(); changed = True
+            user.role = desired_role
+            changed = True
+
+        # Always set unusable password
+        user.set_unusable_password()
+        changed = True
+
+        # Save if any changes were made
         if changed:
             user.save()
 
@@ -79,9 +105,10 @@ class Command(BaseCommand):
             self.stdout.write(self.style.SUCCESS(msg))
         else:
             subject = "Set your admin password"
+            timeout_readable = _format_timeout(settings.PASSWORD_RESET_TIMEOUT)
             message = (
                 "An initial admin account was created for this deployment.\n\n"
-                "Set your password using this one-time link (expires per PASSWORD_RESET_TIMEOUT):\n"
+                f"Set your password using this one-time link (expires in {timeout_readable}):\n"
                 f"{link}\n"
             )
             send_mail(
