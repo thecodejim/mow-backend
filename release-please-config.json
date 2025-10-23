@@ -1,5 +1,6 @@
 {
   "release-type": "python",
+  "branches": ["main"],
   "packages": {
     ".": {
       "package-name": "mow-backend",
