@@ -1,10 +1,8 @@
 name: Build & Deploy (stage)
 
 on:
-  release:
-    types: [published]
-  pull_request:
-    types: [opened, synchronize, reopened]
+  push:
+    branches: [ "main" ]
   workflow_dispatch: {}
 
 permissions:
@@ -15,82 +13,13 @@ env:
   AWS_REGION: us-east-1
   ECR_URI: ${{ vars.AWS_ACCOUNT_ID }}.dkr.ecr.us-east-1.amazonaws.com
   REPO: mow-3-0/backend/stage
-  SHA: ${{ github.event.release.tag_name || github.sha }}
+  SHA: ${{ github.sha }}
   # Set once in repo → Settings → Variables:
   # - AWS_ACCOUNT_ID
 
 jobs:
-  # Validate conventional commits on PRs
-  validate-commits:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Validate commit messages
-        run: |
-          #!/bin/bash
-          set -e
-          
-          # Get all commits in this PR
-          BASE_SHA="${{ github.event.pull_request.base.sha }}"
-          HEAD_SHA="${{ github.event.pull_request.head.sha }}"
-          
-          echo "Validating commits from $BASE_SHA to $HEAD_SHA"
-          
-          CONVENTIONAL_REGEX='^(feat|fix|docs|style|refactor|perf|test|chore|ci|build|revert)(\(.+\))?(!)?: .{1,}'
-          
-          # Get commit messages
-          COMMITS=$(git log --format=%s "$BASE_SHA..$HEAD_SHA")
-          
-          if [ -z "$COMMITS" ]; then
-            echo "No commits to validate"
-            exit 0
-          fi
-          
-          INVALID=0
-          while IFS= read -r commit_msg; do
-            # Skip merge commits
-            if echo "$commit_msg" | grep -q "^Merge"; then
-              echo "⏭️  Skipping merge commit: $commit_msg"
-              continue
-            fi
-            
-            if ! echo "$commit_msg" | grep -iqE "$CONVENTIONAL_REGEX"; then
-              echo "❌ Invalid commit: $commit_msg"
-              INVALID=$((INVALID + 1))
-            else
-              echo "✅ Valid commit: $commit_msg"
-            fi
-          done <<< "$COMMITS"
-          
-          if [ $INVALID -gt 0 ]; then
-            echo ""
-            echo "❌ $INVALID commit(s) do not follow Conventional Commits format"
-            echo ""
-            echo "Expected format: type(scope): description"
-            echo "Valid types: feat, fix, docs, style, refactor, perf, test, chore, ci, build, revert"
-            echo ""
-            echo "Examples:"
-            echo "  feat(api): add user authentication endpoint"
-            echo "  fix(database): resolve connection pooling issue"
-            echo "  chore(docker): update Python base image"
-            echo ""
-            echo "For breaking changes, add '!' after type:"
-            echo "  feat(api)!: change authentication method"
-            echo ""
-            exit 1
-          fi
-          
-          echo ""
-          echo "✅ All commits follow Conventional Commits format"
-
   build-push:
     name: Build & Push images
-    # Only run on releases or manual dispatch, not on PRs
-    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     environment: stage
     # Ensure OIDC works in this job
@@ -278,14 +207,7 @@ jobs:
           sbom: false
 
       - name: Package compose bundle
-        run: |
-          # Include CHANGELOG.md in the bundle
-          zip -j compose-bundle.zip \
-            docker-compose.base.yml \
-            docker-compose.prod.yml \
-            docker-compose.deploy.yml \
-            aws/scripts/ssm-to-env.sh \
-            CHANGELOG.md
+        run: zip -j compose-bundle.zip docker-compose.base.yml docker-compose.prod.yml docker-compose.deploy.yml aws/scripts/ssm-to-env.sh
 
       - name: Upload compose bundle
         uses: actions/upload-artifact@v4

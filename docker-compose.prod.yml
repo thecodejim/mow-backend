@@ -148,7 +148,5 @@ services:
     restart: unless-stopped
 
   mkdocs:
-    volumes:
-      - /opt/app:/opt/app:ro
     ports: []   # remove host exposure in prod
     restart: unless-stopped

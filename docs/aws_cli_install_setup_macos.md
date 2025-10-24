@@ -1,10 +1,10 @@
-# macOS Setup Guide: AWS CLI v2 + IAM Identity Center (SSO)
+# AWS CLI v2 + IAM Identity Center (SSO) macOS Setup Guide
 
 This guide assumes:
 
 * You’re on **macOS** (11+).
 * Your **AWS root account already exists** (do not use it for daily work).
-* **IAM Identity Center (SSO)** is already configured in your org and you have an **admin permission set** assigned.
+* **IAM Identity Center (SSO)** is already configured in your org, and you have an **admin permission set** assigned.
 * You want a clean, copy-pasteable workflow using **SSO** (recommended) and optional Homebrew notes.
 
 Note: You will need to choose a `<your-cli-profile-name>` name for this profile. It is passed into many CLI commands.
@@ -46,7 +46,7 @@ Expected: `aws` resolves to `/usr/local/bin/aws` and shows a **v2** version stri
 brew install awscli
 ```
 
-If you switch from Homebrew to the PKG later (or vice-versa), confirm your **PATH** and which `aws` binary is being used:
+If you switch from Homebrew to the PKG later (or vice versa), confirm your **PATH** and which `aws` binary is being used:
 
 ```bash
 which aws
@@ -187,6 +187,7 @@ aws sts get-caller-identity --profile admin-cli-sso
   which aws
   type -a aws
   ```
+
 * Fix PATH or remove the older install.
 
 ### C) `command not found: aws`

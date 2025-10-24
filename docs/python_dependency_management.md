@@ -1,4 +1,4 @@
-# 🧱 Dependency Management & Build Workflow
+# Django Dependency Management Workflow
 
 This guide explains how Python dependencies are managed in the Django app using **pip-tools**, how to pin and sync them, and how this integrates with Docker and the Makefile.
 
@@ -6,7 +6,7 @@ It’s written for **new developers** joining the project — follow it exactly 
 
 ---
 
-## 📂 Project Layout (relevant parts)
+## Project Layout (relevant parts)
 
 ```
 django/
@@ -29,7 +29,7 @@ django/
 
 ---
 
-## 🧰 Tools
+## Tools
 
 We use:
 
@@ -39,50 +39,60 @@ We use:
 
 ---
 
-## 🚀 Quick Start for a New Dev
+## Quick Start for a New Dev
 
 ### 1. Build the dev image
+
 
 ```bash
 make build
 ```
 
+
 This builds the Docker image, installing dependencies from the pinned lock file `requirements/dev.txt`.
 
 ### 2. Start your environment
+
 
 ```bash
 make up
 ```
 
+
 Your Django container now runs with exactly the dependencies defined in the lock files.
 
 ### 3. Run tests or open a shell
+
 
 ```bash
 make dj-test
 make dj-shell
 ```
 
+
 ---
 
-## ⚙️ The Dependency Workflow (Full Cycle)
+## The Dependency Workflow (Full Cycle)
 
 ### Step 1 — Compile / Pin Versions
 
 Run this whenever you modify a `.in` file (or periodically to refresh versions):
 
+
 ```bash
 make deps-compile-all
 ```
 
+
 This calls:
+
 
 ```
 pip-compile base.in → base.txt
 pip-compile dev.in  → dev.txt
 pip-compile prod.in → prod.txt
 ```
+
 
 Each `.txt` will contain:
 
@@ -92,13 +102,16 @@ Each `.txt` will contain:
 
 ### Step 2 — Rebuild the image
 
+
 ```bash
 make build
 ```
 
+
 Because the Dockerfile installs from `requirements/dev.txt`, this step bakes the new pinned dependencies into the image.
 
 ### Step 3 — Start (or restart) containers
+
 
 ```bash
 make restart
@@ -106,21 +119,25 @@ make restart
 make up
 ```
 
+
 Now your containers use the freshly pinned environment — no manual pip commands needed.
 
 ### Step 4 — Verify
+
 
 ```bash
 make deps-check
 ```
 
+
 Checks for any dependency conflicts.
 
 ---
 
-## 🔄 Updating or Adding Packages
+## Updating or Adding Packages
 
 ### Add a new dev-only dependency
+
 
 ```bash
 make deps-add FILE=dev.in PKG="django-debug-toolbar"
@@ -129,7 +146,9 @@ make build
 make restart
 ```
 
+
 ### Remove a dependency
+
 
 ```bash
 make deps-remove FILE=dev.in PKG="django-debug-toolbar"
@@ -138,7 +157,9 @@ make build
 make restart
 ```
 
+
 ### Upgrade everything to latest versions
+
 
 ```bash
 make deps-update-all
@@ -146,7 +167,9 @@ make build
 make restart
 ```
 
+
 ### Upgrade specific packages
+
 
 ```bash
 make deps-upgrade PKG="Django djangorestframework"
@@ -154,15 +177,18 @@ make build
 make restart
 ```
 
+
 ---
 
-## 🧪 Optional: Live Sync (without rebuild)
+## Optional: Live Sync (without rebuild)
 
 If you just want to update the running container quickly (not recommended for CI):
+
 
 ```bash
 make deps-sync-dev-live
 ```
+
 
 This runs `pip-sync requirements/dev.txt` *inside the live container*, bringing it in line with the lock file immediately.
 
@@ -170,10 +196,10 @@ This runs `pip-sync requirements/dev.txt` *inside the live container*, bringing 
 
 ---
 
-## 🧩 What Each Command Does
+## What Each Command Does
 
 | Command                    | Description                                                                     | Scope            |
-| -------------------------- | ------------------------------------------------------------------------------- | ---------------- |
+|----------------------------|---------------------------------------------------------------------------------|------------------|
 | `make deps-compile-all`    | Regenerates all `.txt` lock files from `.in`                                    | Host             |
 | `make deps-sync-dev`       | Tests syncing in a throw-away container (does **not** change your running one)  | Ephemeral        |
 | `make deps-sync-dev-live`  | Runs pip-sync inside your *current* Django container                            | Live             |
@@ -184,7 +210,7 @@ This runs `pip-sync requirements/dev.txt` *inside the live container*, bringing 
 
 ---
 
-## 🧼 How pip-tools Works (for Context)
+## How pip-tools Works (for Context)
 
 * `pip-compile` reads `.in` files → resolves versions → writes pinned `.txt`
 * `pip-sync` reads `.txt` → installs exactly those versions (and removes extras)
@@ -193,57 +219,67 @@ Using both ensures every environment is **identical** across dev, CI, and prod.
 
 ---
 
-## 🧾 Example Developer Flow
+## Example Developer Flow
 
 1. Clone repo & build environment
 
-   ```bash
-   make build
-   make up
-   ```
+
+```bash
+make build
+make up
+```
+
 
 2. Add a new package
 
-   ```bash
-   make deps-add FILE=dev.in PKG="django-environ"
-   make deps-compile-dev
-   make build
-   make restart
-   ```
+
+```bash
+make deps-add FILE=dev.in PKG="django-environ"
+make deps-compile-dev
+make build
+make restart
+```
+
 
 3. Confirm everything works
 
-   ```bash
-   make dj-test
-   ```
+
+```bash
+make dj-test
+```
+
 
 4. Commit the lock files
 
-   ```bash
-   git add django/src/requirements/*.txt
-   git commit -m "Pin dependencies after adding django-environ"
-   ```
+
+```bash
+git add django/src/requirements/*.txt
+git commit -m "Pin dependencies after adding django-environ"
+```
+
 
 ---
 
-## 🧱 Production Builds
+## Production Builds
 
 Prod images install from `requirements/prod.txt`.
 
 To build the prod image:
 
+
 ```bash
 make prod-build
 ```
+
 
 This stage uses the same pinned mechanism to guarantee deterministic deployments.
 
 ---
 
-## 🧩 Troubleshooting
+## Troubleshooting
 
 | Problem                                              | Cause / Fix                                                                            |
-| ---------------------------------------------------- | -------------------------------------------------------------------------------------- |
+|------------------------------------------------------|----------------------------------------------------------------------------------------|
 | `pg_config not found` when compiling                 | Add `libpq-dev` to dev image (already handled in Dockerfile)                           |
 | “unsafe packages” (`pip`, `setuptools`) warning      | Harmless — shown because we use `--allow-unsafe` for full reproducibility              |
 | `pip-sync` removes unexpected packages               | Expected: it makes the env **exactly** match the lock file                             |
@@ -251,10 +287,10 @@ This stage uses the same pinned mechanism to guarantee deterministic deployments
 
 ---
 
-## 🧭 Summary Cheat-Sheet
+## Summary Cheat-Sheet
 
 | Action                     | Command                                     |
-| -------------------------- | ------------------------------------------- |
+|----------------------------|---------------------------------------------|
 | Compile pins               | `make deps-compile-all`                     |
 | Sync exact versions (test) | `make deps-sync-dev`                        |
 | Sync inside live container | `make deps-sync-dev-live`                   |
@@ -269,7 +305,7 @@ This stage uses the same pinned mechanism to guarantee deterministic deployments
 
 ---
 
-### ✅ Key Takeaways
+### Key Takeaways
 
 * The `.in` files are editable; the `.txt` files are machine-generated locks.
 * Always commit the `.txt` lock files after compilation.

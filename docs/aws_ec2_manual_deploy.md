@@ -34,23 +34,25 @@ You should already have:
 - A working **AWS CLI profile**, e.g. `admin-cli-sso`
 - Your **SSM Parameter Store** set up with application secrets and configuration under paths like:
 
-```
 
+```
 /mow_3_0/backend/django/stage/...
 /mow_3_0/backend/postgres/stage/...
+```
 
-````
 
 - A working tagging plan
 - Docker images and compose files in your repo:
 - `docker-compose.base.yml`
 - `docker-compose.prod.yml`
 
+
 ---
 
 ## 2. Create the EC2 Role and Instance Profile
 
 This instance role allows the EC2 instance to read configuration and secrets from SSM for the `stage` environment only.
+
 
 ```bash
 aws iam create-role \
@@ -66,7 +68,8 @@ aws iam create-role \
   ]
 }' \
 --profile admin-cli-sso
-````
+```
+
 
 ### Attach Policy (Stage-Only SSM Read + EC2 Describe)
 
@@ -75,6 +78,7 @@ Attach a single inline policy combining both SSM stage-only read access and EC2 
 AllowListByPathForProject, AllowStageRead, DenyNonStageSingleGets and DecryptViaSSMOnly are needed to read ssm params (env vars).
 
 AllowEC2Describe is needed in user-data.sh to format the postgres-data volume.
+
 
 ```bash
 aws iam put-role-policy \
@@ -135,7 +139,9 @@ aws iam put-role-policy \
   --profile admin-cli-sso
 ```
 
+
 ### Create Instance Profile and attach role
+
 
 ```bash
 aws iam create-instance-profile \
@@ -148,11 +154,13 @@ aws iam add-role-to-instance-profile \
   --profile admin-cli-sso
 ```
 
+
 ---
 
 ## 3. Tagging the Role and Instance Profile
 
 You can tag both the IAM role and instance profile for cost and ownership tracking:
+
 
 ```bash
 aws iam tag-role \
@@ -166,6 +174,7 @@ aws iam tag-role \
   --profile admin-cli-sso
 ```
 
+
 ```bash
 aws iam tag-instance-profile \
   --instance-profile-name mow-3-0-backend-ec2-stage-ssm-reader-profile \
@@ -178,11 +187,13 @@ aws iam tag-instance-profile \
   --profile admin-cli-sso
 ```
 
+
 ---
 
 ## 4. Create the Security Group
 
 Caddy and Let’s Encrypt require both HTTP (80) and HTTPS (443) for ACME validation.
+
 
 ```bash
 aws ec2 create-security-group \
@@ -192,7 +203,9 @@ aws ec2 create-security-group \
   --profile admin-cli-sso
 ```
 
+
 ### Allow Web Traffic
+
 
 ```bash
 aws ec2 authorize-security-group-ingress \
@@ -206,7 +219,9 @@ aws ec2 authorize-security-group-ingress \
   --profile admin-cli-sso
 ```
 
+
 ### Allow SSH From Your IP
+
 
 ```bash
 aws ec2 authorize-security-group-ingress \
@@ -215,11 +230,13 @@ aws ec2 authorize-security-group-ingress \
   --profile admin-cli-sso
 ```
 
+
 > 💡 Tip: Use `curl ifconfig.me` to check your current public IP before connecting.
 
 ---
 
 ## 5. Create the Key Pair (SSH Access)
+
 
 ```bash
 aws ec2 create-key-pair \
@@ -229,9 +246,11 @@ aws ec2 create-key-pair \
 chmod 400 mow-3-0-backend-ec2-stage-key.pem
 ```
 
+
 ---
 
 ## 6. Allocate and Tag the Elastic IP
+
 
 ```bash
 aws ec2 allocate-address \
@@ -239,7 +258,9 @@ aws ec2 allocate-address \
   --profile admin-cli-sso
 ```
 
+
 Tag the Elastic IP:
+
 
 ```bash
 aws ec2 create-tags \
@@ -256,6 +277,7 @@ aws ec2 create-tags \
   --profile admin-cli-sso
 ```
 
+
 ---
 
 ## 7. (Optional but Recommended) Add DNS A Records
@@ -270,6 +292,7 @@ Once you have the Elastic IP, create A records for your domain before deploying 
 
 Run from the repo root (puts files at the zip root):
 
+
 ```bash
 zip -j compose-bundle.zip \
   docker-compose.base.yml \
@@ -278,7 +301,9 @@ zip -j compose-bundle.zip \
   aws/scripts/ssm-to-env.sh
 ```
 
+
 ### Create & Tag the S3 Bucket, Upload the Bundle
+
 
 ```bash
 REGION="us-east-1"
@@ -318,7 +343,9 @@ aws s3 cp compose-bundle.zip \
   --sse AES256
 ```
 
+
 ### Give the EC2 Instance Role Read Access to the S3 Bundle
+
 
 ```bash
 INSTANCE_ROLE_NAME=mow-3-0-backend-ec2-stage-ssm-reader
@@ -364,6 +391,7 @@ These will be the same images your EC2 instance will pull on startup.
 
 From your repo root, run:
 
+
 ```bash
 chmod +x aws/scripts/build-and-push-ecr.sh
 ```
@@ -374,35 +402,42 @@ Then build and push all backend images:
 ./aws/scripts/build-and-push-ecr.sh --profile admin-cli-sso
 ```
 
+
 This will:
 
 * Build multi-arch images (`linux/amd64,linux/arm64`)
 * Push them to ECR under both `:<SHA>` and `:stage` tags
 * Automatically create any missing ECR repositories under:
 
-  ```
-  <account>.dkr.ecr.us-east-1.amazonaws.com/mow-3-0/backend/stage/<image>
-  ```
+```
+<account>.dkr.ecr.us-east-1.amazonaws.com/mow-3-0/backend/stage/<image>
+```
 
 ### Useful Options
 
 * Build only selected images:
 
-  ```bash
-  ./aws/scripts/build-and-push-ecr.sh --profile admin-cli-sso --images django,caddy
-  ```
+
+```bash
+./aws/scripts/build-and-push-ecr.sh --profile admin-cli-sso --images django,caddy
+```
+
 
 * Dry run (no push):
 
-  ```bash
-  ./aws/scripts/build-and-push-ecr.sh --profile admin-cli-sso --dry-run
-  ```
+
+```bash
+./aws/scripts/build-and-push-ecr.sh --profile admin-cli-sso --dry-run
+```
+
 
 * Skip updating the moving `:stage` tag:
 
-  ```bash
-  ./aws/scripts/build-and-push-ecr.sh --profile admin-cli-sso --no-stage
-  ```
+
+```bash
+./aws/scripts/build-and-push-ecr.sh --profile admin-cli-sso --no-stage
+```
+
 
 Once this completes successfully, your EC2 instance can pull images tagged as `:stage` during deployment.
 
@@ -411,6 +446,7 @@ Once this completes successfully, your EC2 instance can pull images tagged as `:
 ## 10. Prepare and Launch the EC2 Instance
 
 ### Get the Latest Ubuntu 24.04 ARM64 AMI
+
 
 ```bash
 aws ssm get-parameters \
@@ -421,11 +457,13 @@ aws ssm get-parameters \
   --profile admin-cli-sso
 ```
 
+
 ### Create the Instance
 
 This guide assumes you are in the root dir of the backend project, such that this filepath is correct:
 
 `--user-data file://aws/scripts/user-data.sh`
+
 
 ```bash
 aws ec2 run-instances \
@@ -474,7 +512,9 @@ aws ec2 run-instances \
   --profile admin-cli-sso
 ```
 
+
 Then associate the Elastic IP:
+
 
 ```bash
 aws ec2 associate-address \
@@ -486,11 +526,14 @@ aws ec2 associate-address \
 
 If you need the public IP or other info for an Elastic IP you can call this:
 
+
 ```bash
 aws ec2 describe-addresses --region us-east-1 --profile admin-cli-sso
 ``` 
 
+
 or by tag
+
 
 ```bash
 aws ec2 describe-addresses \
@@ -501,15 +544,18 @@ aws ec2 describe-addresses \
   --profile admin-cli-sso
 ```
 
+
 ---
 
 ## 11. Verify Connectivity
 
 * **SSH access:**
 
-  ```bash
-  ssh -i mow-3-0-backend-ec2-stage-key.pem ubuntu@<EIP>
-  ```
+
+```bash
+ssh -i mow-3-0-backend-ec2-stage-key.pem ubuntu@<EIP>
+```
+
 
 * **HTTPS access:**
   Visit `https://<your-domain>` or `https://<EIP>` to verify that Caddy serves your app.
@@ -521,11 +567,16 @@ aws ec2 describe-addresses \
 Use the IAM policy simulator to confirm the instance role has access only to stage:
 
 First get your acccount id:
+
+
 ```bash
 aws sts get-caller-identity --query Account --output text --profile admin-cli-sso    
 ```
 
+
 then
+
+
 ```bash
 aws iam simulate-principal-policy \
   --policy-source-arn arn:aws:iam::<account-id>:role/mow-3-0-backend-ec2-stage-ssm-reader \
@@ -533,6 +584,7 @@ aws iam simulate-principal-policy \
   --resource-arns arn:aws:ssm:us-east-1:<account-id>:parameter/mow_3_0/backend/django/stage/SECRET_KEY \
   --profile admin-cli-sso
 ```
+
 
 Result should show `Decision: allowed`.
 
@@ -552,6 +604,7 @@ You can ensure Docker Compose starts automatically after reboot by creating a sy
 
 `/etc/systemd/system/mow.service`
 
+
 ```ini
 [Unit]
 Description=Mow Backend Compose Stack
@@ -569,12 +622,15 @@ User=ubuntu
 WantedBy=multi-user.target
 ```
 
+
 Then enable it:
+
 
 ```bash
 sudo systemctl enable mow.service
 sudo systemctl start mow.service
 ```
+
 
 ---
 
@@ -582,13 +638,16 @@ sudo systemctl start mow.service
 
 For environments without SSH or key pairs, you can connect via SSM Session Manager:
 
+
 ```bash
 aws ssm start-session --target <instance-id> --profile admin-cli-sso
 ```
 
+
 This works automatically if the SSM agent and IAM permissions are configured correctly.
 
 You will need to attach Session Manager access to the role you created earlier: `mow-ec2-ssm-reader`
+
 
 ```bash
 aws iam attach-role-policy \
@@ -596,5 +655,6 @@ aws iam attach-role-policy \
   --policy-arn arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore \
   --profile admin-cli-sso
 ```
+
 
 * **SSM Access** – If you see access denied, verify the policy is correct.

@@ -1,4 +1,4 @@
-# macOS Development Environment Setup (Django + Docker)
+# macOS Development Environment Setup
 
 This guide prepares a **macOS 15+** machine to develop this project. It covers required tools and cloning the repo, and stops **before** `make build`. You can finish by running `make help` to see available commands.
 
@@ -15,9 +15,11 @@ This guide prepares a **macOS 15+** machine to develop this project. It covers r
 
 Provides `git`, `make`, and compilers used by some tooling.
 
+
 ```bash
 xcode-select --install
 ```
+
 
 If they’re already installed, macOS will tell you.
 
@@ -33,10 +35,12 @@ After installation, **launch Docker Desktop** (Applications or Spotlight) and wa
 
 Verify Docker + Compose:
 
+
 ```bash
 docker --version
 docker compose version
 ```
+
 
 ---
 
@@ -62,10 +66,12 @@ If you use SSH and haven’t set up keys on your Mac/GitHub yet, do that first i
 
 For local development we use a `.env` file in the repo root. Start from the example and edit:
 
+
 ```bash
 # WARNING: overwrites any existing .env (press 'y' to confirm)
 make env
 ```
+
 
 This copies `env.dev.example` → `.env` and opens it in `nano`. At minimum, review and adjust:
 
@@ -91,9 +97,11 @@ This copies `env.dev.example` → `.env` and opens it in `nano`. At minimum, rev
 
 You’re now set up to continue with the runtime guide. As a last step here, list Make targets:
 
+
 ```bash
 make help
 ```
+
 
 This prints all supported commands (build, up, logs, Django helpers, linting, docs build trigger, etc.). Use your separate run guide for the next steps (e.g., `make build`, `make up`, migrations, etc.).
 

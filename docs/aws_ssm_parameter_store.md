@@ -1,4 +1,4 @@
-# AWS: Systems Manager Parameter Store
+# AWS Systems Manager Parameter Store
 
 ## Overview
 
@@ -18,7 +18,7 @@ We use Parameter Store to replace hard-coded `.env` values in production deploym
 ## Parameter Types
 
 | Type           | Encrypted | Typical Use                         |
-| -------------- | --------- | ----------------------------------- |
+|----------------|-----------|-------------------------------------|
 | `String`       | ❌         | Non-secret values (DB name, region) |
 | `SecureString` | ✅ (KMS)   | Secrets (passwords, keys, tokens)   |
 
@@ -28,16 +28,20 @@ We use Parameter Store to replace hard-coded `.env` values in production deploym
 
 Parameters are stored in a **hierarchical path** format:
 
+
 ```
 /<project>/<component>/<service>/<environment>/<KEY>
 ```
 
+
 Example:
+
 
 ```
 /mow_3_0/backend/postgres/stage/POSTGRES_DB
 /mow_3_0/backend/django/prod/SECRET_KEY
 ```
+
 
 * Use lowercase project names with underscores.
 * Separate logical layers clearly (project → component → service → environment → key).
@@ -53,11 +57,14 @@ You’ll need:
 * **jq** (for JSON handling)
 * Logged in via SSO:
 
-  ```bash
-  aws sso login --profile admin-cli-sso
-  ```
+
+```bash
+aws sso login --profile admin-cli-sso
+```
+
 
 Recommended directory layout:
+
 
 ```
 aws/
@@ -79,11 +86,14 @@ aws/
       stage.json
 ```
 
+
 Make scripts executable after cloning:
+
 
 ```bash
 chmod +x aws/scripts/ssm-*.sh
 ```
+
 
 ---
 
@@ -92,6 +102,7 @@ chmod +x aws/scripts/ssm-*.sh
 ### a) Plain-Text Parameter (`String`)
 
 **Script:** `ssm-put-param.sh`
+
 
 ```bash
 # Dry run (default)
@@ -103,6 +114,7 @@ DRY_RUN=0 ./aws/scripts/ssm-put-param.sh admin-cli-sso us-east-1 \
   /mow_3_0/backend/postgres/stage/POSTGRES_DB ok_db
 ```
 
+
 This creates or updates the parameter using the **String** type.
 
 ---
@@ -110,6 +122,7 @@ This creates or updates the parameter using the **String** type.
 ### b) Encrypted Parameter (`SecureString`)
 
 **Script:** `ssm-put-secure-param.sh`
+
 
 ```bash
 # Dry run
@@ -126,6 +139,7 @@ DRY_RUN=0 ./aws/scripts/ssm-put-secure-param.sh admin-cli-sso us-east-1 \
   --key-id alias/myapp/ssm
 ```
 
+
 ---
 
 ## 2. Create and Tag in One Step
@@ -135,6 +149,7 @@ We generally tag parameters immediately so they’re visible in billing and sear
 ### a) Plain Text + Tagging
 
 **Script:** `ssm-put-and-tag.sh`
+
 
 ```bash
 # Dry run
@@ -156,11 +171,13 @@ DRY_RUN=0 ./aws/scripts/ssm-put-and-tag.sh admin-cli-sso us-east-1 \
   --print-keys
 ```
 
+
 ---
 
 ### b) Secure + Tagging
 
 **Script:** `ssm-put-secure-and-tag.sh`
+
 
 ```bash
 # Dry run
@@ -183,6 +200,7 @@ DRY_RUN=0 ./aws/scripts/ssm-put-secure-and-tag.sh admin-cli-sso us-east-1 \
   --print-keys
 ```
 
+
 ---
 
 ## 3. List Parameters
@@ -190,6 +208,7 @@ DRY_RUN=0 ./aws/scripts/ssm-put-secure-and-tag.sh admin-cli-sso us-east-1 \
 **Script:** `ssm-list-param-keys.sh`
 
 List parameters by prefix or substring:
+
 
 ```bash
 # All parameters
@@ -204,6 +223,7 @@ List parameters by prefix or substring:
   --contains POSTGRES --raw
 ```
 
+
 Use this to verify parameters before tagging or exporting.
 
 ---
@@ -215,6 +235,7 @@ Use this to verify parameters before tagging or exporting.
 Converts a structured `.env` file into a full Parameter Store setup, automatically handling plain vs. secure entries and tagging.
 
 Example `.env`:
+
 
 ```dotenv
 # service=postgres
@@ -229,13 +250,17 @@ DEBUG=False
 SECRET_KEY='…'
 ```
 
+
 **Usage:**
+
 
 ```bash
 ./aws/scripts/ssm-seed-from-env.sh admin-cli-sso us-east-1 mow_3_0 stage .env --print-keys
 ```
 
+
 To apply for real:
+
 
 ```bash
 DRY_RUN=0 ./aws/scripts/ssm-seed-from-env.sh admin-cli-sso us-east-1 mow_3_0 prod .env \
@@ -243,6 +268,7 @@ DRY_RUN=0 ./aws/scripts/ssm-seed-from-env.sh admin-cli-sso us-east-1 mow_3_0 pro
   --extra-tag-file aws/tags/backend/extra.json \
   --print-keys
 ```
+
 
 **Highlights:**
 
@@ -261,6 +287,7 @@ Pulls parameters back out of SSM for EC2, local dev, or CI/CD deploy steps.
 
 **Usage:**
 
+
 ```bash
 # Instance role (no profile)
 sudo ./aws/scripts/ssm-export-env.sh - us-east-1 mow_3_0 stage /opt/app/.env
@@ -269,7 +296,9 @@ sudo ./aws/scripts/ssm-export-env.sh - us-east-1 mow_3_0 stage /opt/app/.env
 ./aws/scripts/ssm-export-env.sh admin-cli-sso us-east-1 mow_3_0 prod ./out.env
 ```
 
+
 Resulting `.env`:
+
 
 ```dotenv
 # generated from SSM 2025-10-15T12:34:56Z
@@ -285,21 +314,12 @@ POSTGRES_USER=mow
 POSTGRES_PASSWORD='…'
 ```
 
+
 **Options:**
 
 * `--service <name>` – only export one service.
 * `--no-decrypt` – skip decryption for SecureString.
 * Output permissions set to `600`.
-
----
-
-Absolutely — here’s the **revised section 6 (“Tagging Parameters After Creation”)** rewritten to match your **new tagging model and scripts** from the updated *Tagging and Billing* guide.
-
----
-
-Perfect — yes, that’s exactly how you’d want to do it in MkDocs: keep this section concise and link to the canonical tagging reference.
-
-Here’s the **shortened version** of Section 6 that you can drop directly into your `aws_ssm_parameter_store.md` file:
 
 ---
 
@@ -309,13 +329,16 @@ If you created parameters before tagging was introduced, you can easily backfill
 
 Use the script:
 
+
 ```bash
 aws/scripts/ssm-apply-tags.sh
 ```
 
+
 This supports the same **layered tag files** (`-f base.json -f service.json -f env.json`), inline overrides (`--tag '{"Key":"mow:owner","Value":"team-name"}'`), and `DRY_RUN` safety flag as the rest of your tagging tools.
 
 Example:
+
 
 ```bash
 DRY_RUN=0 ./aws/scripts/ssm-apply-tags.sh admin-cli-sso us-east-1 \
@@ -325,6 +348,7 @@ DRY_RUN=0 ./aws/scripts/ssm-apply-tags.sh admin-cli-sso us-east-1 \
   --name "mow-3-0-backend-postgres-stage" \
   -- /mow_3_0/backend/postgres/stage/POSTGRES_DB
 ```
+
 
 For full usage details, including advanced options and tag merging behavior, see the **[Tagging Script (SSM by name/ID)](aws_tagging_guide.md#tagging-script-ssm-by-nameid)** section in `aws_tagging_guide.md`.
 
@@ -343,11 +367,14 @@ This toolkit includes two safe-by-default scripts for removing parameters from A
 
 #### Usage
 
+
 ```bash
 ./aws/scripts/ssm-delete-param.sh <aws-profile> <region> <name> [--print-tags]
 ```
 
+
 #### Examples
+
 
 ```bash
 # Preview (default DRY_RUN=1): show metadata and the delete command
@@ -358,6 +385,7 @@ This toolkit includes two safe-by-default scripts for removing parameters from A
 DRY_RUN=0 ./aws/scripts/ssm-delete-param.sh admin-cli-sso us-east-1 \
   /mow_3_0/backend/django/stage/SECRET_KEY
 ```
+
 
 #### Notes
 
@@ -375,12 +403,15 @@ DRY_RUN=0 ./aws/scripts/ssm-delete-param.sh admin-cli-sso us-east-1 \
 
 #### Usage
 
+
 ```bash
 ./aws/scripts/ssm-delete-by-path.sh <aws-profile> <region> <path-prefix> \
   [--contains <substr>] [--print-names]
 ```
 
+
 #### Examples
+
 
 ```bash
 # Preview deletion of everything under a project backend
@@ -392,6 +423,7 @@ DRY_RUN=0 ./aws/scripts/ssm-delete-by-path.sh admin-cli-sso us-east-1 /mow_3_0/b
 # Delete only items that contain 'POSTGRES' anywhere in the name
 DRY_RUN=0 ./aws/scripts/ssm-delete-by-path.sh admin-cli-sso us-east-1 /mow_3_0/backend/ --contains POSTGRES
 ```
+
 
 #### How it works
 

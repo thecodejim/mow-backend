@@ -204,50 +204,68 @@ This is usually **more than enough** for development and small production apps.
 ### Development Environment
 
 1. **Locate your `.env` file**
-   ```
-   <project_root>/.env
-   ```
+
+
+```
+<project_root>/.env
+```
 
 
 2. **Add the API key**
-   ```bash
-   # Google Maps API
-   GOOGLE_MAPS_API_KEY=your_actual_api_key_here
-   ```
-   (this should already be set up but double check)
+
+
+```bash
+# Google Maps API
+GOOGLE_MAPS_API_KEY=your_actual_api_key_here
+```
+
+
+(this should already be set up but double check)
 
 
 4. **Add to Docker:**
-   
-   **Docker Compose - Base**
-   ```yaml
-   environment:
-     GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY}
-   ```
-   (this should already be set up but double check)
+
+**Docker Compose - Base**
+
+
+```yaml
+environment:
+  GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY}
+```
+
+
+(this should already be set up but double check)
 
 
 4. **Run the app:**
 
-   ```yaml
-   make up
-   ```
+
+```yaml
+make up
+```
+
 
 5. **Verify the key is loaded**
-   ```bash
-   cd <project_root>
-   make dj-shell
-   python manage.py shell
-   ```
 
-   Then in the django shell:
-   ```python
-   from mow.env import GOOGLE_MAPS_API_KEY
-   print(f"API Key loaded: {GOOGLE_MAPS_API_KEY[:10]}...")
-   print(f"Key length: {len(GOOGLE_MAPS_API_KEY)}")
-   ```
 
-   You should see the first 10 characters of your key and a length of ~39 characters.
+```bash
+cd <project_root>
+make dj-shell
+python manage.py shell
+```
+
+
+Then in the django shell:
+
+
+```python
+from mow.env import GOOGLE_MAPS_API_KEY
+print(f"API Key loaded: {GOOGLE_MAPS_API_KEY[:10]}...")
+print(f"Key length: {len(GOOGLE_MAPS_API_KEY)}")
+```
+
+
+You should see the first 10 characters of your key and a length of ~39 characters.
 
 
 ### Production Environment
@@ -345,10 +363,13 @@ This is usually **more than enough** for development and small production apps.
 
 **Solution:**
 Add both of these to HTTP referrers:
+
+
 ```
 http://localhost:8000/*
 http://127.0.0.1:8000/*
 ```
+
 
 ### Browser console shows API key
 
@@ -435,9 +456,11 @@ Rotate your API key if:
 
 ### Environment Variable
 
+
 ```bash
 GOOGLE_MAPS_API_KEY=your_api_key_here
 ```
+
 
 ### Production Checklist
 

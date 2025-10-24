@@ -4,7 +4,7 @@ This guide walks you through creating a new AWS account, enabling **IAM Identity
 
 ---
 
-## 🧭 1. Create and Secure Your AWS Account
+## 1. Create and Secure Your AWS Account
 
 1. Go to [aws.amazon.com](https://aws.amazon.com) and create a new account.  
    - Use a **work or project-specific email**, not a personal one.
@@ -23,7 +23,7 @@ This guide walks you through creating a new AWS account, enabling **IAM Identity
 
 ---
 
-## 🧩 2. Enable IAM Identity Center (Modern Access Management)
+## 2. Enable IAM Identity Center (Modern Access Management)
 
 ### What It Is
 IAM Identity Center (formerly AWS SSO) is AWS’s modern system for managing **human users**.  
@@ -53,7 +53,7 @@ This creates:
 
 ---
 
-## 👤 3. Create an Admin User in Identity Center
+## 3. Create an Admin User in Identity Center
 
 Once Identity Center is active:
 
@@ -75,7 +75,7 @@ Follow the link to:
 
 ---
 
-## 🧾 4. Create an Administrator Permission Set
+## 4. Create an Administrator Permission Set
 
 Next, define what this user can do.
 
@@ -93,7 +93,7 @@ This defines the level of access (full administrative permissions).
 
 ---
 
-## 🏢 5. Assign the Admin User to Your AWS Account
+## 5. Assign the Admin User to Your AWS Account
 
 1. Go to **IAM Identity Center → AWS accounts**.
 2. Under the **Root** organizational unit, select your AWS account (this is your management account).
@@ -106,7 +106,7 @@ This defines the level of access (full administrative permissions).
 
 ---
 
-## 🔑 6. Log In as the Admin User
+## 6. Log In as the Admin User
 
 1. Go to your **AWS Access Portal URL** (shown on the Identity Center dashboard).
 - It looks like:  
@@ -120,7 +120,7 @@ You now have full administrative access to your AWS account — **without** usin
 
 ---
 
-## 💡 7. Notes & Best Practices
+## 7. Notes & Best Practices
 
 - The **root user** still exists but should be used only for billing or emergencies.
 - The **admin Identity Center user** now handles all day-to-day AWS console work.
@@ -132,7 +132,7 @@ You now have full administrative access to your AWS account — **without** usin
 
 ---
 
-## ✅ Summary
+## Summary
 
 | Step | Action | Purpose |
 |------|--------|----------|

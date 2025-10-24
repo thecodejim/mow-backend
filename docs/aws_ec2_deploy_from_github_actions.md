@@ -1,10 +1,10 @@
-# GitHub Actions + AWS Stage Deploy Setup (Backend)
+# GitHub Actions + AWS Stage Deploy Setup
 
 This guide walks you through setting up **GitHub Actions** to build, push, and deploy Docker images for the **mow-3-0 backend (stage environment)** using **AWS ECR** and **AWS SSM RunCommand**.
 
 ---
 
-## 1️⃣ Repository Setup
+## 1.️ Repository Setup
 
 ### 1.1 Branch rules
 - Enable **Require linear history** (no merge commits).
@@ -26,7 +26,7 @@ You don’t need signed commits or required reviewers.
 
 ---
 
-## 2️⃣ AWS Setup
+## 2. AWS Setup
 
 ### 2.1 Environment variables
 
@@ -224,7 +224,7 @@ aws iam put-role-policy \
 
 ---
 
-## 3️⃣ EC2 Instance Requirements
+## 3. EC2 Instance Requirements
 
 Your EC2 instance needs an IAM role that can:
 
@@ -299,7 +299,7 @@ These tags allow the SSM Run Command in your GitHub workflow to automatically se
 
 ---
 
-## 4️⃣ Docker Compose Deploy File
+## 4. Docker Compose Deploy File
 
 `docker-compose.deploy.yml` (on the EC2 box):
 
@@ -333,7 +333,7 @@ This keeps deploys “image-only” (no repo checkout on the box) while the **ba
 
 ---
 
-## 5️⃣ GitHub Actions Workflow
+## 5. GitHub Actions Workflow
 
 The entire automation is committed as:
 
@@ -359,7 +359,7 @@ You can view or edit this file in-repo as needed.
 
 ---
 
-## 6️⃣ Verifying Deployments
+## 6. Verifying Deployments
 
 ### 6.1 Confirm SSM Command ran
 
@@ -397,7 +397,7 @@ If containers show new start times and the images match `:stage`, your deploy su
 
 ---
 
-## 7️⃣ Rollbacks
+## 7. Rollbacks
 
 Since the workflow tags both `:SHA` and `:stage`, rollbacks are easy:
 

@@ -83,9 +83,9 @@ If you’ve trusted previous local Caddy CAs and want to clean them up:
 6. If prompted, enter your macOS admin password to confirm.
 7. (If you removed the current one by mistake) re-run:
 
-   ```bash
-   make caddy-mac-trust
-   ```
+```bash
+make caddy-mac-trust
+```
 
 ---
 
@@ -180,9 +180,11 @@ Then manually check each site:
 
    * Create a superuser:
 
-     ```bash
-     make dj-createsuperuser
-     ```
+
+```bash
+make dj-createsuperuser
+```
+
    * Go to **[https://admin.localhost/dj-admin](https://admin.localhost/dj-admin)**, log in as that user.
    * In the Django admin UI, edit that user and change **ROLE** to **ADMIN**.
      Now they can access **[https://admin.localhost](https://admin.localhost)** (admin portal).
@@ -245,16 +247,16 @@ make mk-build
 * **Dashboards**: Find the **Starter** folder and open a dashboard to see data.
 * **Explore (Loki)**: run
 
-  ```
-  {service_name="mow-backend-django-1"}
-  ```
+```
+{service_name="mow-backend-django-1"}
+```
 
   You should see JSON-formatted logs from the Django container.
 * **Explore (Tempo)**: run
 
-  ```
-  { resource.service.name = "mow-backend-django-1" }
-  ```
+```
+{resource.service.name = "mow-backend-django-1"}
+```
 
   You should see traces from Django (OTLP gRPC → otelcol:4317 → Tempo).
 
