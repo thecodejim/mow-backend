@@ -1,4 +1,4 @@
-# Backend Manual Verification Guide (Dev)
+# Verify Dev Deployment
 
 > This page walks you through **manual verification** of the Django + Docker dev stack.
 > Works on macOS/Linux with Docker Desktop (or Docker Engine).

@@ -123,19 +123,19 @@ This is the **most important security step**.
 2. **Add Website Restrictions:**
 
    For **Development**:
-   ```
+ ```
    http://localhost:8000/*
    http://127.0.0.1:8000/*
-   ```
+ ```
 
    For **Production**, add your actual domains:
-   ```
+ ```
    https://yourdomain.com/*
    https://www.yourdomain.com/*
    https://admin.yourdomain.com/*
    ...
    etc
-   ```
+ ```
 
 3. **Important Notes:**
    - The `/*` at the end means "all paths on this domain"
@@ -220,7 +220,7 @@ GOOGLE_MAPS_API_KEY=your_actual_api_key_here
 ```
 
 
-(this should already be set up but double check)
+(the key `GOOGLE_MAPS_API_KEY` should already be there, just replace the 'your_actual_api_key_here' part with your new api key)
 
 
 4. **Add to Docker:**
@@ -485,6 +485,3 @@ If you encounter issues:
 4. **Review this guide's [Troubleshooting](#troubleshooting) section**
 
 ---
-
-**Last Updated:** 2025-10-08  
-**Maintained By:** James Smith

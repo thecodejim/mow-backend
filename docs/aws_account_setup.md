@@ -1,4 +1,4 @@
-# Setting Up a New AWS Account with IAM Identity Center (Admin Access)
+# AWS Account Setup with IAM Identity Center (Admin Access)
 
 This guide walks you through creating a new AWS account, enabling **IAM Identity Center**, and setting up a secure **admin user** for daily operations — following AWS best practices.
 
@@ -110,9 +110,11 @@ This defines the level of access (full administrative permissions).
 
 1. Go to your **AWS Access Portal URL** (shown on the Identity Center dashboard).
 - It looks like:  
-  ```
+
+```
   https://d-xxxxxx.awsapps.com/start
-  ```
+```
+
 2. Log in using your new **Identity Center username** and **password**.
 3. Choose your AWS account tile → **AdministratorAccess** → **Management Console**.
 
@@ -134,13 +136,13 @@ You now have full administrative access to your AWS account — **without** usin
 
 ## Summary
 
-| Step | Action | Purpose |
-|------|--------|----------|
-| 1 | Create AWS account & enable MFA | Secure root user |
-| 2 | Enable IAM Identity Center | Centralized user access |
-| 3 | Create admin user | Human login with MFA |
-| 4 | Create `AdministratorAccess` permission set | Define permissions |
-| 5 | Assign user to AWS account | Grant permissions |
-| 6 | Log in via access portal | Secure day-to-day operations |
+| Step | Action                                      | Purpose                      |
+|------|---------------------------------------------|------------------------------|
+| 1    | Create AWS account & enable MFA             | Secure root user             |
+| 2    | Enable IAM Identity Center                  | Centralized user access      |
+| 3    | Create admin user                           | Human login with MFA         |
+| 4    | Create `AdministratorAccess` permission set | Define permissions           |
+| 5    | Assign user to AWS account                  | Grant permissions            |
+| 6    | Log in via access portal                    | Secure day-to-day operations |
 
 ---

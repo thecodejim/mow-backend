@@ -1,4 +1,4 @@
-# GitHub Actions + AWS Stage Deploy Setup
+# AWS EC2 Deploy from Github Actions
 
 This guide walks you through setting up **GitHub Actions** to build, push, and deploy Docker images for the **mow-3-0 backend (stage environment)** using **AWS ECR** and **AWS SSM RunCommand**.
 

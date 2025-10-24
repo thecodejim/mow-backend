@@ -1,4 +1,4 @@
-# Manual EC2 Deployment
+# AWS EC2 Manual Deployment
 
 This guide walks through a **manual deployment of the mow-3-0 backend** onto an AWS EC2 instance using Docker Compose and configuration pulled from SSM Parameter Store.  
 It builds on earlier phases where you created your AWS account, IAM Identity Center, and tagging and SSM parameter conventions.

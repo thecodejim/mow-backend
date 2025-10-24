@@ -1,4 +1,4 @@
-# AWS Tagging and Billing
+# AWS Tagging Guide
 
 ## What Tagging Is (and Why It Matters)
 

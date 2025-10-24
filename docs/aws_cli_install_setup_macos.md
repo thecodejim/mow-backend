@@ -170,9 +170,9 @@ aws sts get-caller-identity --profile admin-cli-sso
   * Re-run `aws configure sso` (it interactively lists your accounts/roles), **or**
   * If your admin role has Organizations permissions, use:
 
-    ```bash
-    aws organizations list-accounts --profile admin-cli-sso
-    ```
+```bash
+aws organizations list-accounts --profile admin-cli-sso
+```
 
     (Requires `organizations:ListAccounts` permission.)
 
@@ -183,10 +183,10 @@ aws sts get-caller-identity --profile admin-cli-sso
 
 * You may have multiple `aws` binaries (e.g., Homebrew and PKG). Check precedence:
 
-  ```bash
-  which aws
-  type -a aws
-  ```
+```bash
+which aws
+type -a aws
+```
 
 * Fix PATH or remove the older install.
 
