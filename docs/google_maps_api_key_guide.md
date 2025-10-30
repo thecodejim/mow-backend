@@ -1,6 +1,15 @@
-# Google Maps API Key Setup and Security Guide
+# Google Maps API Keys — Setup, Security & Environment Guide
 
-This guide will walk you through creating, configuring, and securing a Google Maps API key for the Routes Planner feature.
+This guide shows how to create, configure, and secure **two separate Google Maps API keys** per environment for the Routes Planner feature:
+
+* **GOOGLE_MAPS_BROWSER_API_KEY** — for front-end (public, used in browsers)
+* **GOOGLE_MAPS_SERVER_API_KEY** — for back-end (private, used only by your server)
+
+Environments:
+
+* **dev** (local)
+* **stage** (public staging www)
+* **prod** (public production www)
 
 ---
 
@@ -9,244 +18,206 @@ This guide will walk you through creating, configuring, and securing a Google Ma
 1. [Prerequisites](#prerequisites)
 2. [Creating a Google Cloud Project](#creating-a-google-cloud-project)
 3. [Enabling Required APIs](#enabling-required-apis)
-4. [Creating an API Key](#creating-an-api-key)
-5. [Securing Your API Key](#securing-your-api-key)
-6. [Setting Up Billing](#setting-up-billing)
-7. [Adding the Key to Your Application](#adding-the-key-to-your-application)
-8. [Monitoring Usage](#monitoring-usage)
-9. [Troubleshooting](#troubleshooting)
-10. [Key Rotation](#key-rotation)
+4. [Key Strategy Overview](#key-strategy-overview)
+5. [Creating Keys (Per Environment)](#creating-keys-per-environment)
+6. [Securing Browser Keys (HTTP Referrers)](#securing-browser-keys-http-referrers)
+7. [Securing Server Keys (IP Addresses)](#securing-server-keys-ip-addresses)
+8. [Setting Up Billing](#setting-up-billing)
+9. [Adding Keys to Your Application](#adding-keys-to-your-application)
+10. [Monitoring Usage](#monitoring-usage)
+11. [Troubleshooting](#troubleshooting)
+12. [Key Rotation](#key-rotation)
+13. [Best Practices Summary](#best-practices-summary)
+14. [Quick Reference](#quick-reference)
+15. [Support](#support)
 
 ---
 
 ## Prerequisites
 
-- A Google account
-- Access to [Google Cloud Console](https://console.cloud.google.com/)
-- Access to the MoW-Backend repository
-- MoW-Backend code checked out and running locally
+* A Google account
+* Access to Google Cloud Console
+* Access to the mow-backend repository
+* mow-backend code checked out and running locally
 
 ---
 
 ## Creating a Google Cloud Project
 
 1. **Go to Google Cloud Console**
-   - Navigate to: https://console.cloud.google.com/
+
+   * Navigate to: [https://console.cloud.google.com/](https://console.cloud.google.com/)
 
 2. **Create a New Project** (or select an existing one)
-   - Click the project dropdown at the top of the page
-   - Click **"New Project"**
-   - Enter a project name: `your-app-name-routes` (or similar)
-   - Click **"Create"**
-   - Wait for the project to be created (takes a few seconds)
+
+   * Click the project dropdown at the top
+   * **New Project** → name it like `your-app-name-routes`
+   * **Create** and wait a few seconds
 
 3. **Select Your Project**
-   - Make sure your new project is selected in the project dropdown
+
+   * Ensure the new project is selected in the project dropdown
 
 ---
 
 ## Enabling Required APIs
 
-You need to enable four Google Maps APIs for the Routes Planner to work:
+Enable these (minimum set for Maps JS and routing/geocoding):
 
-### 1. Maps JavaScript API
+* ✅ **Maps JavaScript API** (browser)
+* ✅ **Geocoding API** (browser & server, depending on where you call)
+* ✅ **Directions API** (browser & server, depending on where you call)
+* ✅ **Places API** (optional but recommended; browser &/or server for autocomplete/details)
 
-- In the left sidebar, go to **"APIs & Services"** → **"Library"**
-- Search for: `Maps JavaScript API`
-- Click on **"Maps JavaScript API"**
-- Click **"Enable"**
-- Wait for it to enable (takes a few seconds)
-
-### 2. Geocoding API
-
-- Click **"Library"** again (or go back)
-- Search for: `Geocoding API`
-- Click on **"Geocoding API"**
-- Click **"Enable"**
-
-### 3. Directions API
-
-- Go back to Library
-- Search for: `Directions API`
-- Click on **"Directions API"**
-- Click **"Enable"**
-
-### 4. Places API (Optional but Recommended)
-
-- Go back to Library
-- Search for: `Places API`
-- Click on **"Places API"**
-- Click **"Enable"**
-
-**Summary of Required APIs:**
-- ✅ Maps JavaScript API
-- ✅ Geocoding API
-- ✅ Directions API
-- ✅ Places API (optional)
+> Tip: Only enable what you actually use. If you move geocoding/directions fully to the back end, you may disable them for the browser key and enable for the server key only.
 
 ---
 
-## Creating an API Key
+## Key Strategy Overview
 
-1. **Navigate to Credentials**
-   - In the left sidebar, click **"APIs & Services"** → **"Credentials"**
+We use **two keys** per environment to isolate risk and apply the tightest possible restrictions:
 
-2. **Create New Credentials**
-   - Click **"+ CREATE CREDENTIALS"** at the top
-   - Select **"API key"**
-   - An API key will be created automatically
-   - A dialog will appear showing your new API key
+* **Browser key** (public):
 
-3. **Copy Your API Key**
-   - Copy the API key that was generated
-   - Store it temporarily in a secure location (you'll add it to `.env` later)
-   - **Do NOT close this dialog yet** - click **"RESTRICT KEY"** to continue
+  * Visible in the page source and sent over the wire.
+  * Secured by **HTTP referrer** restrictions (domain whitelist) **and** API restrictions.
+  * Used for **Maps JavaScript API** and any **client-only** features you intentionally allow.
+
+* **Server key** (secret):
+
+  * Never exposed to browsers.
+  * Secured by **IP address** restrictions (stage/prod) and API restrictions.
+  * Used by your back end for server-to-server calls (e.g., geocoding, directions, place details if done server-side).
+
+> Recommendation: Prefer doing **sensitive/expensive requests server-side** (using the server key). Keep the browser key’s access minimal.
 
 ---
 
-## Securing Your API Key
+## Creating Keys (Per Environment)
 
-**⚠️ CRITICAL: Never commit API keys to version control!**
+For each environment (**dev**, **stage**, **prod**), create **two keys**:
 
-### Step 1: Rename Your API Key (Optional but Recommended)
+* `mow.apps.admin_portal.routes.dev.browser`
+* `mow.apps.admin_portal.routes.dev.server`
+* `mow.apps.admin_portal.routes.stage.browser`
+* `mow.apps.admin_portal.routes.stage.server`
+* `mow.apps.admin_portal.routes.prod.browser`
+* `mow.apps.admin_portal.routes.prod.server`
 
-- Give your key a descriptive name: `Routes Planner - [Environment]`
-  - Example: `Routes Planner - Development`
-  - Example: `Routes Planner - Production`
+Steps (repeat for each key you create):
 
-### Step 2: Set Application Restrictions
+1. **APIs & Services → Credentials → + CREATE CREDENTIALS → API key**
+2. Copy the key that’s generated.
+3. Click **RESTRICT KEY** (do **not** leave keys unrestricted).
+4. Apply the appropriate **Application Restrictions** and **API Restrictions** (see next sections).
+5. **Save**.
 
-This is the **most important security step**.
+---
 
-1. **Select "HTTP referrers (web sites)"**
+## Securing Browser Keys (HTTP Referrers)
 
-2. **Add Website Restrictions:**
+**Application restriction:** `HTTP referrers (web sites)`
 
-   For **Development**:
- ```
-   http://localhost:8000/*
-   http://127.0.0.1:8000/*
- ```
+**API restrictions:** Restrict to only what the browser must call directly (usually **Maps JavaScript API**; optionally Places if used in the browser). Avoid enabling Geocoding/Directions on the browser key if you can handle those on the server.
 
-   For **Production**, add your actual domains:
- ```
-   https://yourdomain.com/*
-   https://www.yourdomain.com/*
-   https://admin.yourdomain.com/*
-   ...
-   etc
- ```
+### Allowed referrers (examples)
 
-3. **Important Notes:**
-   - The `/*` at the end means "all paths on this domain"
-   - You can add multiple referrers (one per line)
-   - For production, **never** include `http://` (only `https://`)
-   - For production, **remove** localhost URLs
+**DEV (local)** — add both:
 
-### Step 3: Set API Restrictions
+```
+http://localhost:8000/*
+http://127.0.0.1:8000/*
+```
 
-1. **Select "Restrict key"** (not "Don't restrict key")
+**STAGE (public staging)** — replace with your real domains:
 
-2. **Check ONLY these APIs:**
-   - ✅ Maps JavaScript API
-   - ✅ Geocoding API
-   - ✅ Directions API
-   - ✅ Places API (if you enabled it)
-   - ❌ **Uncheck everything else**
+```
+https://stage.yourdomain.com/*
+https://www-stage.yourdomain.com/*
+```
 
-3. **Why restrict APIs?**
-   - If someone steals your key, they can only use these specific APIs
-   - Prevents unauthorized use of expensive APIs (like Cloud Vision, etc.)
+**PROD (production)** — replace with your real domains:
 
-### Step 4: Save Your Restrictions
+```
+https://yourdomain.com/*
+https://www.yourdomain.com/*
+https://admin.yourdomain.com/*
+```
 
-- Click **"SAVE"** at the bottom
-- Your API key is now secured!
+**Notes:**
+
+* Use `https://` for public stage/prod; **do not** include `http://` for production.
+* Keep `/*` at the end of each origin to cover all paths.
+* Do **not** include localhost in stage/prod keys.
+
+---
+
+## Securing Server Keys (IP Addresses)
+
+**Application restriction:** `IP addresses` (for stage/prod). The server key should never be used from a browser.
+
+* **STAGE / PROD:** Add **static egress IPs** of your servers (load balancers, NAT gateways, or outbound proxies). If you use GCP, this is typically your instance/Cloud Run/Cloud Functions egress IP or your VPC NAT IP.
+* **DEV (local):** Options:
+
+  * If your back end runs on your laptop: add your current public IP (find via your provider). **Revisit when your IP changes.**
+  * If using Docker or dynamic egress, keeping an IP list may be impractical. In dev only, you may temporarily set **Application restriction = None** and rely on **API restrictions + quotas**. Do **not** do this for stage/prod.
+
+**API restrictions (server key):** Only allow the server-side APIs you actually call, e.g.:
+
+* ✅ Geocoding API
+* ✅ Directions API
+* ✅ Places API (if using Details, Text Search, or Autocomplete server-side)
+* ❌ Exclude Maps JavaScript API on the **server key** (it’s not needed server-side)
 
 ---
 
 ## Setting Up Billing
 
-**Google Maps requires billing to be enabled**, even though they provide free credits.
-
-### Free Tier (as of 2024)
-
-Google provides **$200 in free credits per month**, which covers:
-- ~28,000 map loads per month
-- ~40,000 geocoding requests per month
-- ~40,000 directions requests per month
-
-This is usually **more than enough** for development and small production apps.
-
-### Enable Billing
-
-1. **Go to Billing**
-   - In the left sidebar, click **"Billing"**
-   - Or go to: https://console.cloud.google.com/billing
-
-2. **Link a Billing Account**
-   - Click **"Link a billing account"**
-   - If you don't have one, click **"Create billing account"**
-   - Enter your payment information
-   - You **will not be charged** unless you exceed the free tier
-
-3. **Set Budget Alerts (Recommended)**
-   - Go to **"Budgets & alerts"**
-   - Click **"CREATE BUDGET"**
-   - Set a budget (e.g., $50/month)
-   - Set alerts at 50%, 90%, and 100%
-   - Add your email to receive notifications
+Google Maps requires billing even with free credits. Typical free tier suffices for development/small production. Create **budgets & alerts** and consider **per-key quotas** (see Monitoring) so a leaked browser key cannot blow up spend.
 
 ---
 
-## Adding the Key to Your Application
+## Adding Keys to Your Application
 
-### Development Environment
+### Environment variables
 
-1. **Locate your `.env` file**
+Use **two variables** everywhere:
 
+```bash
+GOOGLE_MAPS_BROWSER_API_KEY=your_browser_key_here
+GOOGLE_MAPS_SERVER_API_KEY=your_server_key_here
+```
+
+Maintain **separate values per environment** (dev, stage, prod).
+
+### .env (dev)
 
 ```
 <project_root>/.env
 ```
 
-
-2. **Add the API key**
-
-
 ```bash
-# Google Maps API
-GOOGLE_MAPS_API_KEY=your_actual_api_key_here
+# Google Maps API keys
+GOOGLE_MAPS_BROWSER_API_KEY=your_dev_browser_key
+GOOGLE_MAPS_SERVER_API_KEY=your_dev_server_key
 ```
 
+> Ensure `.env` is in `.gitignore`. Never commit keys.
 
-(the key `GOOGLE_MAPS_API_KEY` should already be there, just replace the 'your_actual_api_key_here' part with your new api key)
-
-
-4. **Add to Docker:**
-
-**Docker Compose - Base**
-
+### Docker Compose (base)
 
 ```yaml
 environment:
-  GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY}
+  GOOGLE_MAPS_BROWSER_API_KEY: ${GOOGLE_MAPS_BROWSER_API_KEY}
+  GOOGLE_MAPS_SERVER_API_KEY: ${GOOGLE_MAPS_SERVER_API_KEY}
 ```
 
+### Application usage
 
-(this should already be set up but double check)
+* **Front end** (templates/env injection): use `GOOGLE_MAPS_BROWSER_API_KEY` when loading the Maps JS script.
+* **Back end** (server-to-server calls): use `GOOGLE_MAPS_SERVER_API_KEY` when calling Geocoding/Directions/Places endpoints from Python/Django.
 
-
-4. **Run the app:**
-
-
-```yaml
-make up
-```
-
-
-5. **Verify the key is loaded**
-
+### Verifying keys are loaded (Django shell)
 
 ```bash
 cd <project_root>
@@ -254,234 +225,141 @@ make dj-shell
 python manage.py shell
 ```
 
-
-Then in the django shell:
-
+Then inside the Django shell:
 
 ```python
-from mow.env import GOOGLE_MAPS_API_KEY
-print(f"API Key loaded: {GOOGLE_MAPS_API_KEY[:10]}...")
-print(f"Key length: {len(GOOGLE_MAPS_API_KEY)}")
+from mow.env import GOOGLE_MAPS_BROWSER_API_KEY, GOOGLE_MAPS_SERVER_API_KEY
+print(f"Browser key prefix: {GOOGLE_MAPS_BROWSER_API_KEY[:10]}...")
+print(f"Server key prefix:  {GOOGLE_MAPS_SERVER_API_KEY[:10]}...")
+print(len(GOOGLE_MAPS_BROWSER_API_KEY), len(GOOGLE_MAPS_SERVER_API_KEY))
 ```
 
+You should see non-empty values and lengths ~39 characters.
 
-You should see the first 10 characters of your key and a length of ~39 characters.
+### Production / Staging
 
-
-### Production Environment
-
-1. **Use environment variables** (never hardcode in settings)
-
-
-
-2. **Use separate keys for each environment**
-   - Create one key for development
-   - Create another key for production
-   - Each with appropriate domain restrictions
+* Configure both env vars in your secrets manager or deploy platform.
+* Use distinct keys for stage vs. prod, with correct **referrer/IP** restrictions per environment.
 
 ---
 
 ## Monitoring Usage
 
-### Check API Usage
-
-1. **Go to Google Cloud Console**
-   - Navigate to **"APIs & Services"** → **"Dashboard"**
-
-2. **View Metrics**
-   - You'll see graphs showing:
-     - Requests per day
-     - Errors
-     - Latency
-   - Click on each API to see detailed metrics
-
-3. **Set Up Monitoring Alerts**
-   - Go to **"APIs & Services"** → **"Quotas"**
-   - Click on any quota
-   - Click **"MANAGE IN CLOUD CONSOLE"**
-   - Set up alerts for usage thresholds
-
-### Check Billing
-
-1. **Go to Billing**
-   - Left sidebar → **"Billing"**
-   - View **"Reports"** to see actual costs
-
-2. **Review Monthly**
-   - Check at the end of each month
-   - Google sends email reports automatically
-   - Watch for unexpected spikes
+1. **APIs & Services → Dashboard**: view per-API metrics (requests, errors, latency).
+2. **Billing → Budgets & alerts**: set a monthly budget (e.g., $50) with alerts at 50%, 90%, and 100%.
 
 ---
 
 ## Troubleshooting
 
-### "This page can't load Google Maps correctly"
+### “This page can’t load Google Maps correctly”
 
-**Possible causes:**
+* **Billing not enabled** → enable billing.
+* **API not enabled** → ensure required APIs are enabled.
+* **Wrong key used** → browser is using the **server key** (don’t!). Load Maps JS with the **browser key** only.
+* **Referrer mismatch** → add/adjust allowed referrers on the **browser key**.
 
-1. **Billing not enabled**
-   - Solution: Enable billing (see [Setting Up Billing](#setting-up-billing))
+### `RefererNotAllowedMapError`
 
-2. **API not enabled**
-   - Solution: Check all 4 APIs are enabled (see [Enabling Required APIs](#enabling-required-apis))
+* Your current domain is not in the **browser key** HTTP referrer list.
+* Add the correct domain(s) with `/*`, save, wait ~5 minutes.
 
-3. **Domain not in referrer list**
-   - Solution: Add your domain to HTTP referrers (see [Securing Your API Key](#securing-your-api-key))
+### `ApiNotActivatedMapError`
 
-4. **API key invalid**
-   - Solution: Verify the key in `.env` matches Google Cloud Console
+* One of the required APIs is not enabled for the project. Enable the missing API.
 
-5. **API key not found**
-   - Solution: Verify the key is in `.env` and also being passed to Docker Compose for the django app
+### Maps not loading on localhost (dev)
 
-### "RefererNotAllowedMapError"
-
-**Cause:** Your current domain is not in the HTTP referrers list
-
-**Solution:**
-1. Go to **"APIs & Services"** → **"Credentials"**
-2. Click on your API key
-3. Add the missing domain to **"HTTP referrers"**
-4. Include the `/*` wildcard
-5. Click **"SAVE"**
-6. Wait 5 minutes for changes to propagate
-
-### "ApiNotActivatedMapError"
-
-**Cause:** One of the required APIs is not enabled
-
-**Solution:**
-1. Go to **"APIs & Services"** → **"Library"**
-2. Search for the API mentioned in the error
-3. Click **"Enable"**
-4. Wait a few minutes
-
-### Maps not loading on localhost
-
-**Cause:** Localhost referrers not added
-
-**Solution:**
-Add both of these to HTTP referrers:
-
+Add both to the **browser key** referrers:
 
 ```
 http://localhost:8000/*
 http://127.0.0.1:8000/*
 ```
 
+### Server calls failing (403) from stage/prod
+
+* Check the **server key** IP restriction list. Ensure the egress IP(s) of your servers/load balancer/NAT are listed.
+* Confirm you’re not accidentally using the **browser key** on the server.
 
 ### Browser console shows API key
 
-**This is normal!** Google Maps JavaScript API keys are meant to be visible in the browser. Security comes from:
-- HTTP referrer restrictions (domain whitelist)
-- API restrictions (only Maps APIs)
-- Usage quotas
+This is normal **for the browser key**. Security is via:
+
+* HTTP referrer restrictions (domain whitelist)
+* API restrictions (only Maps JS/limited)
+* Usage quotas/per-key quotas
 
 ---
 
 ## Key Rotation
 
-### When to Rotate
+Rotate if exposed, staff changes, suspected compromise, or every 6–12 months.
 
-Rotate your API key if:
-- It was accidentally committed to a public repository
-- A team member with access leaves
-- You suspect it has been compromised
-- As part of regular security hygiene (every 6-12 months)
+1. **Create a new key** (apply same restrictions).
+2. **Update environment variables** (browser & server) in the target environment.
+3. **Deploy** and verify functionality.
+4. **Delete the old key.**
+5. **Monitor** for lingering requests using the old key.
 
-### How to Rotate
-
-1. **Create a New API Key**
-   - Follow steps in [Creating an API Key](#creating-an-api-key)
-   - Apply the same restrictions as your old key
-
-2. **Update Application**
-   - Update `.env` files with the new key
-   - Update production environment variables
-   - Deploy the changes
-
-3. **Test the New Key**
-   - Verify maps load correctly
-   - Test geocoding and directions
-   - Check for any errors
-
-4. **Delete the Old Key**
-   - Go to **"APIs & Services"** → **"Credentials"**
-   - Click the **trash icon** next to the old key
-   - Confirm deletion
-
-5. **Monitor for Issues**
-   - Check error logs for any systems still using the old key
-   - Watch for increased error rates
+> Rotate **browser** and **server** keys independently if only one is affected.
 
 ---
 
 ## Best Practices Summary
 
-✅ **DO:**
-- Use separate keys for development and production
-- Set HTTP referrer restrictions for all keys
-- Restrict keys to only necessary APIs
-- Enable billing and set budget alerts
-- Monitor usage regularly
-- Rotate keys periodically
-- Use environment variables (never hardcode)
+✅ **DO**
 
-❌ **DON'T:**
-- Commit API keys to version control
-- Share keys via email or chat
-- Use the same key across multiple projects
-- Leave keys unrestricted
-- Ignore unusual usage spikes
-- Use server-side API keys in browser code
+* Maintain **separate browser/server keys** per environment (dev/stage/prod)
+* Use **HTTP referrer** restrictions for browser keys
+* Use **IP address** restrictions for server keys (stage/prod)
+* Restrict keys to only necessary APIs
+* Enable billing, budgets, and per-key quotas
+* Monitor usage regularly
+* Rotate keys periodically
+* Store keys in environment variables / secret stores
+
+❌ **DON’T**
+
+* Expose the **server key** to the browser
+* Commit keys to version control or share in chat/email
+* Reuse the same key across environments
+* Leave keys unrestricted
+* Ignore unusual usage spikes
 
 ---
 
 ## Quick Reference
 
-### Key Locations
+**Required APIs**
 
-- **Google Cloud Console:** https://console.cloud.google.com/
-- **API Credentials:** Console → APIs & Services → Credentials
-- **Billing:** Console → Billing
-- **Usage Monitoring:** Console → APIs & Services → Dashboard
+1. Maps JavaScript API (browser key)
+2. Geocoding API (server key; browser only if required)
+3. Directions API (server key; browser only if required)
+4. Places API (optional, browser and/or server depending on usage)
 
-### Required APIs
-
-1. Maps JavaScript API
-2. Geocoding API
-3. Directions API
-4. Places API (optional)
-
-### Environment Variable
-
+**Environment variables**
 
 ```bash
-GOOGLE_MAPS_API_KEY=your_api_key_here
+GOOGLE_MAPS_BROWSER_API_KEY=...
+GOOGLE_MAPS_SERVER_API_KEY=...
 ```
 
+**Referrer patterns (browser key)**
 
-### Production Checklist
+* Dev: `http://localhost:8000/*`, `http://127.0.0.1:8000/*`
+* Stage/Prod: `https://<your-domains>/*` (no http)
 
-- [ ] Separate API key created for production
-- [ ] HTTP referrers set to production domains only (HTTPS)
-- [ ] API restrictions applied
-- [ ] Billing enabled with budget alerts
-- [ ] Key stored as environment variable
-- [ ] `.env` file in `.gitignore`
-- [ ] Usage monitoring set up
-- [ ] Team trained on key security
+**Server key application restriction**
+
+* Stage/Prod: `IP addresses` → add server/load balancer/NAT egress IPs
+* Dev: Prefer IP restriction to your public IP; if impractical, use `None` **only** in dev with strict API limits
 
 ---
 
 ## Support
 
-If you encounter issues:
-
-1. **Check Google Maps Platform documentation:** https://developers.google.com/maps/documentation
-2. **Review Google Cloud Console errors:** APIs & Services → Dashboard
-3. **Check browser console** for specific error messages
-4. **Review this guide's [Troubleshooting](#troubleshooting) section**
-
----
+1. Google Maps Platform docs
+2. Google Cloud Console → APIs & Services → Dashboard (errors)
+3. Browser console for Maps JS errors
+4. This guide’s [Troubleshooting](#troubleshooting) section

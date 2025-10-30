@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # build-and-push-ecr.sh
 #
-# Build multi-arch Docker images locally and push them to AWS ECR under :SHA and :stage tags.
+# Build multi-arch Docker images locally and push them to AWS ECR under :<SHA> and :<env> tags.
 # Mirrors the GitHub Actions workflow naming, repos, and tagging conventions.
 #
 # Requirements (macOS):
@@ -13,22 +13,25 @@
 # Usage examples:
 #   ./aws/scripts/build-and-push-ecr.sh --profile admin-cli-sso
 #   ./aws/scripts/build-and-push-ecr.sh --profile admin-cli-sso --region us-east-1
+#   ./aws/scripts/build-and-push-ecr.sh --profile admin-cli-sso --env prod
 #   ./aws/scripts/build-and-push-ecr.sh --profile admin-cli-sso --images django,caddy
-#   ./aws/scripts/build-and-push-ecr.sh --profile admin-cli-sso --sha $(git rev-parse HEAD)
-#   ./aws/scripts/build-and-push-ecr.sh --profile admin-cli-sso --no-stage
+#   ./aws/scripts/build-and-push-ecr.sh --profile admin-cli-sso --sha "$(git rev-parse HEAD)"
+#   ./aws/scripts/build-and-push-ecr.sh --profile admin-cli-sso --no-env-tag
 #   ./aws/scripts/build-and-push-ecr.sh --profile admin-cli-sso --dry-run
 #
 # Flags (env vars still work but flags take precedence):
-#   --profile <name>     AWS CLI profile to use (preferred over $AWS_PROFILE)
-#   --region <region>    AWS region (default: us-east-1)
-#   --repo <path>        ECR repo root (default: mow-3-0/backend/stage)
-#   --sha <sha>          Override commit SHA (auto-detected if omitted)
-#   --images <list>      Comma-separated subset to build (default: all)
-#   --platforms <list>   Defaults to linux/amd64,linux/arm64
-#   --no-stage           Do not push moving :stage tag
-#   --dry-run            Print commands without executing
-#   --no-cache           Disable registry cache for app images
-#   --help               Show help
+#   --profile <name>      AWS CLI profile (preferred over $AWS_PROFILE)
+#   --region <region>     AWS region (default: us-east-1)
+#   --env <name>          Environment name for moving tag and repo path (default: $ENVIRONMENT or "stage")
+#   --repo-root <path>    ECR repo root *without* env (default: mow/backend)
+#   --repo <path>         Full repo prefix override (if set, ignores --repo-root/--env composition)
+#   --sha <sha>           Override commit SHA (auto-detected if omitted)
+#   --images <list>       Comma-separated subset to build (default: all)
+#   --platforms <list>    Defaults to linux/amd64,linux/arm64
+#   --no-env-tag          Do not push moving :<env> tag  (alias: --no-stage)
+#   --dry-run             Print commands without executing
+#   --no-cache            Disable registry cache for app images
+#   --help                Show help
 #
 set -euo pipefail
 
@@ -37,15 +40,20 @@ set -euo pipefail
 # -------------------------
 AWS_REGION="${AWS_REGION:-us-east-1}"
 AWS_PROFILE="${AWS_PROFILE:-${AWS_DEFAULT_PROFILE:-}}"
-REPO="${REPO:-mow-3-0/backend/stage}"
+
+# Environment-aware defaults
+ENV_NAME="${ENV_NAME:-${ENVIRONMENT:-stage}}"     # can be overridden by --env
+REPO_ROOT="${REPO_ROOT:-mow/backend}"             # can be overridden by --repo-root
+REPO="${REPO:-}"                                   # if empty, computed as "$REPO_ROOT/$ENV_NAME" unless --repo is provided
+
 PLATFORMS="${PLATFORMS:-linux/amd64,linux/arm64}"
-PUSH_STAGE="${PUSH_STAGE:-1}"
+PUSH_ENV_TAG="${PUSH_ENV_TAG:-1}"
 DRY_RUN="${DRY_RUN:-1}"
 USE_CACHE="${USE_CACHE:-1}"
 IMAGES="${IMAGES:-}"
 
 print_help() {
-  sed -n '1,80p' "$0"
+  sed -n '1,120p' "$0"
 }
 
 # -------------------------
@@ -53,19 +61,27 @@ print_help() {
 # -------------------------
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --profile) AWS_PROFILE="$2"; shift 2;;
-    --region) AWS_REGION="$2"; shift 2;;
-    --repo) REPO="$2"; shift 2;;
-    --sha) SHA="$2"; shift 2;;
-    --images) IMAGES="$2"; shift 2;;
-    --platforms) PLATFORMS="$2"; shift 2;;
-    --no-stage) PUSH_STAGE=0; shift;;
-    --dry-run) DRY_RUN=1; shift;;
-    --no-cache) USE_CACHE=0; shift;;
-    --help|-h) print_help; exit 0;;
+    --profile)    AWS_PROFILE="$2"; shift 2;;
+    --region)     AWS_REGION="$2"; shift 2;;
+    --env)        ENV_NAME="$2"; shift 2;;
+    --repo-root)  REPO_ROOT="$2"; shift 2;;
+    --repo)       REPO="$2"; shift 2;;             # full override
+    --sha)        SHA="$2"; shift 2;;
+    --images)     IMAGES="$2"; shift 2;;
+    --platforms)  PLATFORMS="$2"; shift 2;;
+    --no-env-tag) PUSH_ENV_TAG=0; shift;;
+    --no-stage)   PUSH_ENV_TAG=0; shift;;          # backward-compat alias
+    --dry-run)    DRY_RUN=1; shift;;
+    --no-cache)   USE_CACHE=0; shift;;
+    --help|-h)    print_help; exit 0;;
     *) echo "Unknown flag: $1" >&2; print_help; exit 1;;
   esac
 done
+
+# Compose repo prefix if not provided explicitly
+if [[ -z "$REPO" ]]; then
+  REPO="${REPO_ROOT}/${ENV_NAME}"
+fi
 
 # -------------------------
 # Image matrix: name|context|dockerfile|target
@@ -87,7 +103,8 @@ IMAGE_MATRIX=(
 # Filter by --images if provided
 filter_matrix() {
   if [[ -z "${IMAGES:-}" ]]; then return 0; fi
-  local want=",${IMAGES},"; local out=()
+  local want=",${IMAGES},"
+  local out=()
   for row in "${IMAGE_MATRIX[@]}"; do
     local name; name=$(echo "$row" | cut -d '|' -f1)
     if [[ "$want" == *",${name},"* ]]; then out+=("$row"); fi
@@ -102,10 +119,12 @@ run() { if [[ "$DRY_RUN" == "1" ]]; then echo "+ $*"; else eval "$@"; fi; }
 
 die() { echo "❌ $*" >&2; exit 1; }
 
+need(){ command -v "$1" >/dev/null 2>&1 || die "$1 is required."; }
+
 ensure_tools() {
-  command -v docker >/dev/null 2>&1 || die "Docker is required. Install Docker Desktop."
-  command -v jq >/dev/null 2>&1 || die "jq is required (brew install jq)."
-  command -v aws >/dev/null 2>&1 || die "AWS CLI v2 is required."
+  need docker
+  need jq
+  need aws
 }
 
 aws_cmd() {
@@ -154,7 +173,7 @@ build_and_push() {
   local name="$1" context="$2" file="$3" target="$4"
   local repo_path="${REPO}/${name}"
   local tag_sha="${ECR_URI}/${repo_path}:${SHA}"
-  local tag_stage="${ECR_URI}/${repo_path}:stage"
+  local tag_env="${ECR_URI}/${repo_path}:${ENV_NAME}"
 
   ensure_ecr_repo "$name"
 
@@ -165,7 +184,7 @@ build_and_push() {
     --push
     --tag "$tag_sha"
   )
-  if [[ "$PUSH_STAGE" == "1" ]]; then args+=(--tag "$tag_stage"); fi
+  if [[ "$PUSH_ENV_TAG" == "1" ]]; then args+=(--tag "$tag_env"); fi
   if [[ -n "$target" ]]; then args+=(--target "$target"); fi
 
   if [[ "$USE_CACHE" == "1" && ( "$name" == "django" || "$name" == "supercronic" || "$name" == "mkdocs" ) ]]; then
@@ -183,13 +202,13 @@ build_and_push() {
   context: ${context}
   file:    ${file}
   target:  ${target:-<none>}
-  tags:    ${tag_sha} ${PUSH_STAGE:+and ${tag_stage}}
+  tags:    ${tag_sha} ${PUSH_ENV_TAG:+and ${tag_env}}
   arch:    ${PLATFORMS}
+  repo:    ${repo_path}
 "
 
   if [[ "$DRY_RUN" == "1" ]]; then
-    printf '+ ' && printf '%q ' "${args[@]}" && printf '
-'
+    printf '+ ' && printf '%q ' "${args[@]}" && printf '\n'
   else
     "${args[@]}"
   fi
@@ -216,12 +235,13 @@ ensure_buildx
 echo "👤 AWS Account: $AWS_ACCOUNT_ID"
 [[ -n "${AWS_PROFILE:-}" ]] && echo "🔧 AWS Profile: $AWS_PROFILE"
 echo "🌎 Region:      $AWS_REGION"
-echo "🏷️  Repo root:   $REPO"
+echo "🌿 Env:         $ENV_NAME"
+echo "📂 Repo root:   ${REPO_ROOT}"
+echo "🏷️  Repo prefix: ${REPO}"
 echo "🧬 SHA:         $SHA"
 echo "📦 Platforms:   $PLATFORMS"
 
 login_ecr
-
 filter_matrix
 
 for row in "${IMAGE_MATRIX[@]}"; do

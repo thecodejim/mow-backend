@@ -2,7 +2,7 @@ name: Build & Deploy (stage)
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "stage" ]
   workflow_dispatch: {}
 
 permissions:
@@ -10,9 +10,12 @@ permissions:
   contents: read
 
 env:
+  # TODO: pass region in via GitHub env vars
   AWS_REGION: us-east-1
+  # TODO: pass region in via GitHub env vars
   ECR_URI: ${{ vars.AWS_ACCOUNT_ID }}.dkr.ecr.us-east-1.amazonaws.com
-  REPO: mow-3-0/backend/stage
+  # TODO: pass project (mow) in via GitHub env vars
+  REPO: mow/backend/stage
   SHA: ${{ github.sha }}
   # Set once in repo → Settings → Variables:
   # - AWS_ACCOUNT_ID
@@ -37,7 +40,8 @@ jobs:
       - name: Configure AWS credentials (OIDC)
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/mow-3-0-backend-deploy-stage-gha-deployer
+          # TODO: pass project (mow) and env (stage) in via GitHub env vars
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/mow-backend-deploy-stage-gha-deployer
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Login to ECR
@@ -230,7 +234,8 @@ jobs:
       - name: Configure AWS credentials (OIDC)
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/mow-3-0-backend-deploy-stage-gha-deployer
+          # TODO: pass project (mow) and env (stage) in via GitHub env vars
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/mow-backend-deploy-stage-gha-deployer
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Send SSM Run Command
@@ -240,6 +245,7 @@ jobs:
           REPO: ${{ github.repository }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # TODO: pass env (stage) in via GitHub env vars
           TARGETS='[{"Key":"tag:mow:component","Values":["backend"]},{"Key":"tag:mow:environment","Values":["stage"]}]'
           
           # Create the complete script with variables embedded
@@ -247,9 +253,11 @@ jobs:
           #!/usr/bin/env bash
           set -Eeuo pipefail
           
+          # TODO: pass region, project and environment in via env vars
           REGION="us-east-1"
-          PROJECT="mow_3_0"
+          PROJECT="mow"
           ENVIRONMENT="stage"
+          
           APP_DIR="/opt/app"
           
           # GitHub Actions variables - these will be substituted

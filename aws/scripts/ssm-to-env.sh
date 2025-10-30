@@ -1,69 +1,110 @@
 #!/usr/bin/env bash
 # ssm-to-env.sh
+#
 # Fetch SSM Parameter Store values under a project's backend path and write a Docker-compatible .env file.
 #
-# Reads ALL services for a given project+environment:
-#   SSM path shape:  /<project>/backend/<service>/<environment>/<KEY>
+# Path shape (per key):
+#   /<project>/backend/<service>/<environment>/<KEY>
+#
+# DRY notes:
+# - This script reads only (no DRY_RUN knob needed).
 #
 # Usage:
-#   ./ssm-to-env.sh <aws-profile|-> <region> <project> <environment> <out-file> [--service <name>] [--no-decrypt]
+#   ./ssm-to-env.sh \
+#     --region <region> \
+#     --project <project> \
+#     --environment <env> \
+#     --out-file <path> \
+#     [--profile <aws-profile>] \
+#     [--service-filter <name>] \
+#     [--no-decrypt]
 #
 # Examples:
-#   # On EC2 (instance role): pass "-" to skip --profile
-#   ./ssm-to-env.sh - us-east-1 mow_3_0 stage /opt/app/.env
+#   # On EC2/containers (instance role / ambient creds):
+#   ./ssm-to-env.sh --region us-east-1 --project mow --environment stage --out-file /opt/app/.env
 #
 #   # From CI (named profile), include only one service:
-#   ./ssm-to-env.sh admin-cli-sso us-east-1 mow_3_0 prod ./out.env --service django
+#   ./ssm-to-env.sh --profile admin-cli-sso --region us-east-1 --project mow --environment prod --out-file ./out.env --service-filter django
+#
+# Options:
+#   --profile <name>        AWS CLI profile (default: $AWS_PROFILE)
+#   --region <region>       AWS region (required)
+#   --project <project>     Project slug (required)
+#   --environment <env>     Environment (required)
+#   --out-file <path>       Destination .env path (required)
+#   --service-filter <svc>  Only export a single service block
+#   --no-decrypt            Do not decrypt SecureString values
+#   -h, --help              Show help
 #
 # Notes:
-#   - Writes groups as blocks, prefixed with "# service=<name>" just like your source .env.
-#   - If duplicate KEYs appear across services, the LAST one written wins. A warning will be shown.
-#   - Uses pagination with --next-token. Requires aws + jq.
+#   - Writes groups as blocks prefixed with "# service=<name>", matching source .env style.
+#   - If duplicate KEYs appear across services, the LAST one written wins (warning emitted).
+#   - Uses pagination via --next-token; requires aws + jq.
 #   - By default decrypts SecureString values; use --no-decrypt to skip decryption.
-#   - Multiline values are flattened to a single line with literal "\n" so .env stays valid.
+#   - Multiline values are flattened to one line with literal "\n" so .env remains valid.
 
 set -euo pipefail
 
-if [[ $# -lt 5 ]]; then
-  echo "Usage: $0 <aws-profile|-> <region> <project> <environment> <out-file> [--service <name>] [--no-decrypt]"
+need(){ command -v "$1" >/dev/null 2>&1 || { echo "❌ Missing dependency: $1"; exit 1; }; }
+usage(){
+  cat <<'USAGE'
+Usage:
+  ssm-to-env.sh --region <region> --project <project> --environment <env> --out-file <path> [--profile <name>] [--service-filter <svc>] [--no-decrypt]
+
+Options:
+  --profile <name>        AWS CLI profile (default: $AWS_PROFILE)
+  --region <region>       AWS region (required)
+  --project <project>     Project slug (required)
+  --environment <env>     Environment (required)
+  --out-file <path>       Destination .env path (required)
+  --service-filter <svc>  Only export a single service block
+  --no-decrypt            Do not decrypt SecureString values
+  -h, --help              Show this help
+USAGE
   exit 1
-fi
+}
 
-need() { command -v "$1" >/dev/null 2>&1 || { echo "❌ $1 is required but not installed."; exit 1; }; }
-need aws
-need jq
-need sed
-need awk
+need aws; need jq; need sed; need awk
 
-PROFILE="$1"; REGION="$2"; PROJECT="$3"; ENVIRONMENT="$4"; OUT_FILE="$5"
-shift 5
-
+# Defaults / inputs
+PROFILE="${AWS_PROFILE:-}"
+REGION=""
+PROJECT=""
+ENVIRONMENT=""
+OUT_FILE=""
 SERVICE_FILTER=""
 WITH_DECRYPT="--with-decryption"
 
-while (( "$#" )); do
-  case "${1:-}" in
-    --service)
-      [[ -n "${2:-}" ]] || { echo "❌ --service requires a name"; exit 1; }
-      SERVICE_FILTER="$(echo "$2" | tr '[:upper:]' '[:lower:]')"
-      shift 2;;
-    --no-decrypt)
-      WITH_DECRYPT=""
-      shift;;
-    -*)
-      echo "❌ Unknown option: $1"; exit 1;;
-    *)
-      echo "❌ Unexpected positional argument: $1"; exit 1;;
+# Parse flags
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --profile)         PROFILE="${2-}"; shift 2 ;;
+    --region)          REGION="${2-}"; shift 2 ;;
+    --project)         PROJECT="${2-}"; shift 2 ;;
+    --environment)     ENVIRONMENT="${2-}"; shift 2 ;;
+    --out-file)        OUT_FILE="${2-}"; shift 2 ;;
+    --service-filter)  SERVICE_FILTER="$(echo "${2-}" | tr '[:upper:]' '[:lower:]')"; shift 2 ;;
+    # Back-compat: allow --service as alias for --service-filter
+    --service)         SERVICE_FILTER="$(echo "${2-}" | tr '[:upper:]' '[:lower:]')"; shift 2 ;;
+    --no-decrypt)      WITH_DECRYPT=""; shift ;;
+    -h|--help)         usage ;;
+    *) echo "❌ Unexpected argument: $1"; usage ;;
   esac
 done
+
+# Validation
+[[ -n "$REGION"      ]] || { echo "❌ --region is required."; usage; }
+[[ -n "$PROJECT"     ]] || { echo "❌ --project is required."; usage; }
+[[ -n "$ENVIRONMENT" ]] || { echo "❌ --environment is required."; usage; }
+[[ -n "$OUT_FILE"    ]] || { echo "❌ --out-file is required."; usage; }
 
 PATH_PREFIX="/${PROJECT}/backend/"
 mkdir -p "$(dirname "$OUT_FILE")"
 
-# Build base AWS command (profile optional)
+# Build base AWS command (omit --profile if empty to use default provider chain/roles)
 AWS_BASE=(aws ssm get-parameters-by-path --path "$PATH_PREFIX" --recursive --region "$REGION" --max-results 10 --output json)
 [[ -n "$WITH_DECRYPT" ]] && AWS_BASE+=("$WITH_DECRYPT")
-if [[ "$PROFILE" != "-" ]]; then
+if [[ -n "$PROFILE" ]]; then
   AWS_BASE=(aws --profile "$PROFILE" ssm get-parameters-by-path --path "$PATH_PREFIX" --recursive --region "$REGION" --max-results 10 --output json)
   [[ -n "$WITH_DECRYPT" ]] && AWS_BASE+=(--with-decryption)
 fi
@@ -112,7 +153,7 @@ done
 # Each element: { service, env, key, value }
 ROWS_JSON="$TMP_DIR/rows.json"
 jq -s --arg proj "$PROJECT" --arg env "$ENVIRONMENT" '
-  add                      # merge arrays from pages into one
+  add
   | map({Name,Value})
   | map(
       . as $p
@@ -135,7 +176,7 @@ COUNT=$(jq 'length' "$ROWS_JSON")
 if [[ "$COUNT" -eq 0 ]]; then
   echo "ℹ️  No parameters found for $PROJECT backend ($ENVIRONMENT) at $PATH_PREFIX"
   {
-    echo "# generated from SSM on $(date -Is)"
+    echo "# generated from SSM on $(date -Iseconds)"
     echo "# project=$PROJECT env=$ENVIRONMENT region=$REGION"
   } > "$OUT_FILE"
   chmod 600 "$OUT_FILE"
@@ -153,35 +194,28 @@ SORTED_JSON="$TMP_DIR/sorted.json"
 jq 'sort_by(.service, .key)' "$ROWS_JSON" > "$SORTED_JSON"
 
 # Quoter: turn arbitrary content into a single-line .env-safe value.
-# - Replace CRLF/CR with LF; then replace LF with literal "\n"
-# - Escape single quotes inside
-# - If value is strictly [A-Za-z0-9_./:@+-], keep unquoted; else single-quote it
 quote_value() {
   local v="$1"
-  # Normalize newlines and collapse to \n
   v="${v//$'\r'/}"                 # remove CR
   v="${v//$'\n'/\\n}"              # turn LF into literal \n
   if [[ "$v" =~ ^[A-Za-z0-9_./:@+-]+$ ]]; then
     printf "%s" "$v"
   else
-    # escape single quotes: ' -> '\''  (close, escape, reopen)
     printf "%s" "$v" | sed "s/'/'\\\\''/g" | awk '{print "\x27"$0"\x27"}'
   fi
 }
 
 # Emit .env
 {
-  echo "# generated from SSM on $(date -Is)"
+  echo "# generated from SSM on $(date -Iseconds)"
   echo "# project=$PROJECT env=$ENVIRONMENT region=$REGION"
   [[ -n "$SERVICE_FILTER" ]] && echo "# service-filter=$SERVICE_FILTER"
   [[ $DUP_WARNED -eq 1 ]] && echo "# WARNING: Duplicate keys exist across services; last write wins."
 
   LAST_SVC=""
-  # Iterate over compact JSON objects; extract fields per iteration to preserve raw content
   while IFS= read -r obj; do
     svc="$(jq -r '.service' <<<"$obj")"
     key="$(jq -r '.key' <<<"$obj")"
-    # Use jq -r to get the *real* string (with newlines), then pass to quote_value
     val="$(jq -r '.value' <<<"$obj")"
 
     if [[ "$svc" != "$LAST_SVC" ]]; then

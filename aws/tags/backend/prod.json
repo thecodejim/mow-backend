@@ -1,4 +1,3 @@
 [
-  {"Key":"mow:environment","Value":"prod"},
-  {"Key":"mow:managed-by","Value":"gh-actions"}
+  {"Key":"mow:environment","Value":"prod"}
 ]

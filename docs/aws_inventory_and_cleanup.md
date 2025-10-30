@@ -75,7 +75,7 @@ Useful for understanding your organization’s layout.
 
 
 ```bash
-./get-organizations-summary.sh admin-cli-sso
+./get-organizations-summary.sh --profile admin-cli-sso
 ```
 
 
@@ -84,15 +84,12 @@ Useful for understanding your organization’s layout.
 ### `get-all-tagged-resources.sh`
 
 Lists **all AWS resources** across all regions using the Resource Tagging API.
-Outputs a unified JSONL file for global inventory.
 
 
 ```bash
-./get-all-tagged-resources.sh admin-cli-sso
+./get-all-tagged-resources.sh --profile admin-cli-sso
 ```
 
-
-Output: `all-tagged-resources.jsonl`
 
 ---
 
@@ -102,11 +99,9 @@ Lists all EC2 instances (running or stopped) in every region.
 
 
 ```bash
-./get-ec2-instances.sh admin-cli-sso
+./get-ec2-instances.sh --profile admin-cli-sso
 ```
 
-
-Output: `ec2-instances.jsonl`
 
 ---
 
@@ -117,12 +112,9 @@ VPCs, Subnets, Route Tables, IGWs, Security Groups, and NACLs.
 
 
 ```bash
-./get-ec2-network-details.sh admin-cli-sso
+./get-ec2-network-details.sh --profile admin-cli-sso
 ```
 
-
-Outputs:
-`vpcs.jsonl`, `internet-gateways.jsonl`, `route-tables.jsonl`, etc.
 
 ---
 
@@ -132,7 +124,7 @@ Collects all VPC-related information in one sweep per region.
 
 
 ```bash
-./get-vpc-inventory.sh admin-cli-sso
+./get-vpc-inventory.sh --profile admin-cli-sso
 ```
 
 
@@ -146,7 +138,7 @@ Lists all S3 buckets globally and their regions.
 
 
 ```bash
-./get-s3-buckets.sh admin-cli-sso
+./get-s3-buckets.sh --profile admin-cli-sso
 ```
 
 
@@ -160,7 +152,7 @@ Inventories all RDS databases and snapshots.
 
 
 ```bash
-./get-rds-inventory.sh admin-cli-sso
+./get-rds-inventory.sh --profile admin-cli-sso
 ```
 
 
@@ -170,9 +162,11 @@ Inventories all RDS databases and snapshots.
 
 Lists all EBS volumes and shows if they’re attached or orphaned.
 
+
 ```bash
-./get-ebs-volumes-all.sh admin-cli-sso
+./get-ebs-volumes-all.sh --profile admin-cli-sso
 ```
+
 
 ---
 
@@ -182,7 +176,7 @@ Lists all EBS snapshots owned by your account.
 
 
 ```bash
-./get-ebs-snapshots.sh admin-cli-sso
+./get-ebs-snapshots.sh --profile admin-cli-sso
 ```
 
 
@@ -194,7 +188,7 @@ Lists all AMIs you own (to catch legacy images).
 
 
 ```bash
-./get-owned-amis.sh admin-cli-sso
+./get-owned-amis.sh --profile admin-cli-sso
 ```
 
 
@@ -206,7 +200,7 @@ Lists all CloudFormation stacks, even deleted or failed ones, across all regions
 
 
 ```bash
-./get-cloudformation-stacks.sh admin-cli-sso
+./get-cloudformation-stacks.sh --profile admin-cli-sso
 ```
 
 
@@ -220,7 +214,7 @@ Inventories Classic ELBs and ALB/NLB load balancers.
 
 
 ```bash
-./get-elb-inventory.sh admin-cli-sso
+./get-elb-inventory.sh --profile admin-cli-sso
 ```
 
 
@@ -228,23 +222,71 @@ Inventories Classic ELBs and ALB/NLB load balancers.
 
 ### `get-autoscaling.sh`
 
-Lists all Auto Scaling Groups (ASGs) and launch configurations.
+Lists all Auto Scaling Groups (ASGs), Launch Configs, and Launch Templates.
 
 
 ```bash
-./get-autoscaling.sh admin-cli-sso
+./get-autoscaling.sh --profile admin-cli-sso
 ```
 
 
 ---
 
-### `get-lambda-and-logs.sh`
+### `get-lambda-inventory.sh`
 
-Inventories AWS Lambda functions and related CloudWatch log groups.
+Inventories AWS Lambda functions across all regions.
 
 
 ```bash
-./get-lambda-and-logs.sh admin-cli-sso
+./get-lambda-inventory.sh --profile admin-cli-sso
+```
+
+
+---
+
+### `get-cloudwatch-logs.sh`
+
+Lists CloudWatch Log Groups across all regions, with retention and size info.
+
+
+```bash
+./get-cloudwatch-logs.sh --profile admin-cli-sso
+```
+
+
+---
+
+### `get-ecr-repos.sh`
+
+Lists all ECR repositories across all regions, including image counts and tags.
+
+
+```bash
+./get-ecr-repos.sh --profile admin-cli-sso
+```
+
+
+---
+
+### `get-all-security-groups.sh`
+
+Lists all Security Groups across all regions, regardless of attachment state.
+
+
+```bash
+./get-all-security-groups.sh --profile admin-cli-sso
+```
+
+
+---
+
+### `get-all-eips.sh`
+
+Lists all Elastic IPs across all regions, whether associated or not.
+
+
+```bash
+./get-all-eips.sh --profile admin-cli-sso
 ```
 
 
@@ -252,11 +294,24 @@ Inventories AWS Lambda functions and related CloudWatch log groups.
 
 ### `get-iam-global.sh`
 
-Lists IAM users, roles, groups, policies, and MFA devices (global scope).
+Lists IAM SAML providers and virtual MFA devices (global scope).
 
 
 ```bash
-./get-iam-global.sh admin-cli-sso
+./get-iam-global.sh --profile admin-cli-sso
+```
+
+
+---
+
+### `get-iam-roles-and-policies.sh`
+
+Inventories IAM Roles and managed/inline Policies (global, no regions).
+Supports enrichment options for attached and inline policy details.
+
+
+```bash
+./get-iam-roles-and-policies.sh --profile admin-cli-sso --mode all --include-all
 ```
 
 
@@ -270,31 +325,21 @@ Finds detached EBS volumes that are safe to delete.
 
 
 ```bash
-./get-unattached-ebs.sh admin-cli-sso
+./get-unattached-ebs.sh --profile admin-cli-sso
 ```
 
 
 ---
 
-### `get-unused-sgs.sh` and `get-unused-security-groups.sh`
+### `get-unused-security-groups.sh`
 
 Identifies security groups not attached to instances or ENIs.
 
 
 ```bash
-./get-unused-sgs.sh admin-cli-sso
+./get-unused-security-groups.sh --profile admin-cli-sso
 ```
 
-
-or
-
-
-```bash
-./get-unused-security-groups.sh admin-cli-sso
-```
-
-
-Output: `unused-security-groups.txt`
 
 ---
 
@@ -304,19 +349,7 @@ Lists Elastic IPs that are allocated but not associated with any resource.
 
 
 ```bash
-./get-unassociated-eips.sh admin-cli-sso
-```
-
-
----
-
-### `retention-or-delete-log-groups.sh`
-
-Lists CloudWatch log groups with creation dates and retention periods, helping you decide which to delete.
-
-
-```bash
-./retention-or-delete-log-groups.sh admin-cli-sso
+./get-unassociated-eips.sh --profile admin-cli-sso
 ```
 
 
@@ -324,11 +357,12 @@ Lists CloudWatch log groups with creation dates and retention periods, helping y
 
 ### `vpc-blockers.sh`
 
-Shows dependencies attached to a specific VPC before deletion.
+Shows all dependencies within a specific VPC before deletion.
+Includes optional `--include-ec2` flag to list instances inside the VPC.
 
 
 ```bash
-./vpc-blockers.sh admin-cli-sso us-east-2 vpc-0123abcd4567efgh8
+./vpc-blockers.sh --profile admin-cli-sso --region us-east-1 --vpc vpc-0123abcd4567efgh8
 ```
 
 
@@ -346,15 +380,13 @@ Shows dependencies attached to a specific VPC before deletion.
 
 Terminates a single EC2 instance by ID.
 
-
 ```bash
 # Preview
-./delete-ec2-instance.sh admin-cli-sso i-0123456789abcdef us-east-2
+./delete-ec2-instance.sh --profile admin-cli-sso --region us-east-1 --instance-id i-0123456789abcdef
 
 # Actually delete
-DRY_RUN=0 ./delete-ec2-instance.sh admin-cli-sso i-0123456789abcdef us-east-2
+DRY_RUN=0 ./delete-ec2-instance.sh --profile admin-cli-sso --region us-east-1 --instance-id i-0123456789abcdef
 ```
-
 
 ---
 
@@ -362,15 +394,13 @@ DRY_RUN=0 ./delete-ec2-instance.sh admin-cli-sso i-0123456789abcdef us-east-2
 
 Deletes detached (unattached) EBS volumes.
 
-
 ```bash
 # Preview
-./delete-unattached-ebs.sh admin-cli-sso us-east-2
+./delete-unattached-ebs.sh --profile admin-cli-sso --regions us-east-1
 
 # Delete for real
-DRY_RUN=0 ./delete-unattached-ebs.sh admin-cli-sso us-east-2
+DRY_RUN=0 ./delete-unattached-ebs.sh --profile admin-cli-sso --regions us-east-1
 ```
-
 
 ---
 
@@ -378,15 +408,13 @@ DRY_RUN=0 ./delete-unattached-ebs.sh admin-cli-sso us-east-2
 
 Deletes snapshots older than a given age (e.g., 30 days).
 
-
 ```bash
 # Preview
-./delete-old-snapshots.sh admin-cli-sso us-east-2 30
+./delete-old-snapshots.sh --profile admin-cli-sso --regions us-east-1 --days 30
 
 # Actually delete
-DRY_RUN=0 ./delete-old-snapshots.sh admin-cli-sso us-east-2 30
+DRY_RUN=0 ./delete-old-snapshots.sh --profile admin-cli-sso --regions us-east-1 --days 30
 ```
-
 
 ---
 
@@ -394,15 +422,13 @@ DRY_RUN=0 ./delete-old-snapshots.sh admin-cli-sso us-east-2 30
 
 Deregisters AMIs older than a specified age (days).
 
-
 ```bash
 # Preview
-./deregister-old-amis.sh admin-cli-sso us-east-1 90
+./deregister-old-amis.sh --profile admin-cli-sso --regions us-east-1 --days 90
 
 # Delete
-DRY_RUN=0 ./deregister-old-amis.sh admin-cli-sso us-east-1 90
+DRY_RUN=0 ./deregister-old-amis.sh --profile admin-cli-sso --regions us-east-1 --days 90
 ```
-
 
 ---
 
@@ -410,15 +436,13 @@ DRY_RUN=0 ./deregister-old-amis.sh admin-cli-sso us-east-1 90
 
 Releases all unassociated Elastic IPs.
 
-
 ```bash
 # Preview
-./release-unassociated-eips.sh admin-cli-sso
+./release-unassociated-eips.sh --profile admin-cli-sso --regions us-east-1
 
 # Actually release
-DRY_RUN=0 ./release-unassociated-eips.sh admin-cli-sso
+DRY_RUN=0 ./release-unassociated-eips.sh --profile admin-cli-sso --regions us-east-1
 ```
-
 
 ---
 
@@ -426,15 +450,13 @@ DRY_RUN=0 ./release-unassociated-eips.sh admin-cli-sso
 
 Deletes Internet Gateways that are not attached to any VPC.
 
-
 ```bash
 # Preview
-./delete-detached-igws.sh admin-cli-sso us-east-1
+./delete-detached-igws.sh --profile admin-cli-sso --regions us-east-1
 
 # Delete
-DRY_RUN=0 ./delete-detached-igws.sh admin-cli-sso us-east-1
+DRY_RUN=0 ./delete-detached-igws.sh --profile admin-cli-sso --regions us-east-1
 ```
-
 
 ---
 
@@ -442,15 +464,27 @@ DRY_RUN=0 ./delete-detached-igws.sh admin-cli-sso us-east-1
 
 Deletes unused security groups (based on analysis output).
 
+```bash
+# Preview
+./delete-unused-sgs.sh --profile admin-cli-sso --regions us-east-1
+
+# Delete
+DRY_RUN=0 ./delete-unused-sgs.sh --profile admin-cli-sso --regions us-east-1
+```
+
+---
+
+### `retention-or-delete-log-groups.sh`
+
+Sets CloudWatch log group retention and optionally deletes empty ones.
 
 ```bash
 # Preview
-./delete-unused-sgs.sh admin-cli-sso us-east-1
+./retention-or-delete-log-groups.sh --profile admin-cli-sso --regions us-east-1 --days 30
 
-# Delete
-DRY_RUN=0 ./delete-unused-sgs.sh admin-cli-sso us-east-1
+# Apply retention (and optionally delete empty groups)
+DRY_RUN=0 DELETE_EMPTY=1 ./retention-or-delete-log-groups.sh --profile admin-cli-sso --regions us-east-1 --days 14
 ```
-
 
 ---
 
@@ -458,24 +492,23 @@ DRY_RUN=0 ./delete-unused-sgs.sh admin-cli-sso us-east-1
 
 Fully deletes a VPC and all dependencies in correct order.
 
-
 ```bash
 # Preview
-./vpc-teardown.sh admin-cli-sso us-east-2 vpc-0123abcd4567efgh8
+./vpc-teardown.sh --profile admin-cli-sso --region us-east-1 --vpc-id vpc-0123abcd4567efgh8
 
 # Delete
-DRY_RUN=0 ./vpc-teardown.sh admin-cli-sso us-east-2 vpc-0123abcd4567efgh8
+DRY_RUN=0 ./vpc-teardown.sh --profile admin-cli-sso --region us-east-1 --vpc-id vpc-0123abcd4567efgh8
 ```
-
 
 > 🧱 **Default VPCs:**
 > The script refuses to delete default VPCs unless explicitly allowed:
 >
 > ```bash
-> ALLOW_DEFAULT=1 DRY_RUN=0 ./vpc-teardown.sh admin-cli-sso us-east-2 vpc-xxxx
+> ALLOW_DEFAULT=1 DRY_RUN=0 ./vpc-teardown.sh --profile admin-cli-sso --region us-east-1 --vpc-id vpc-xxxx
 > ```
 
 ---
+
 
 All these resources —
 
@@ -523,13 +556,80 @@ You can delete them safely using:
 
 
 ```bash
-ALLOW_DEFAULT=1 DRY_RUN=0 ./vpc-teardown.sh admin-cli-sso <region> vpc-xxxx
+ALLOW_DEFAULT=1 DRY_RUN=0 ./vpc-teardown.sh --profile admin-cli-sso --region <region> --vpc-id vpc-xxxx
 ```
 
 
 …for each region where you want to remove the default VPC.
 
 Or simply leave them — they’re perfectly fine to ignore.
+
+---
+
+### `delete-s3-bucket.sh`
+
+Deletes an S3 bucket (and all objects within it) for a given AWS profile and region.
+
+
+```bash
+# Preview (safe mode)
+./delete-s3-bucket.sh --profile admin-cli-sso --region us-east-1 --bucket my-temp-bucket
+
+# Actually delete the bucket
+DRY_RUN=0 ./delete-s3-bucket.sh --profile admin-cli-sso --region us-east-1 --bucket my-temp-bucket
+```
+
+
+> 🧹 **Notes:**
+>
+> * Default behavior is **DRY_RUN=1**, so nothing is deleted by default.
+> * The script **empties the bucket first** (recursively deletes objects) before removing the bucket.
+> * To perform a real deletion, run with `DRY_RUN=0`.
+
+---
+
+### `delete-ecr-images.sh`
+
+Deletes images from a specific ECR repository using flexible filters (untagged only, tag prefix, older than N days), keeping the repo intact.
+
+```bash
+# Preview (safe; shows what would be deleted)
+./delete-ecr-images.sh --profile admin-cli-sso --regions us-east-1 --repository my-api --untagged-only 1
+
+# Delete images older than 30 days but keep the newest 5 matching
+DRY_RUN=0 ./delete-ecr-images.sh --profile admin-cli-sso --regions us-east-1 --repository my-api --days 30 --keep-latest 5
+
+# Delete images whose tag starts with 'v-'
+DRY_RUN=0 ./delete-ecr-images.sh --profile admin-cli-sso --regions "us-east-1 us-west-2" --repository my-api --tag-prefix v-
+```
+
+---
+
+### `ecr-prune-untagged.sh`
+
+Deletes **untagged** images across **all repositories** (optionally limited to specific regions).
+
+```bash
+# Preview
+./ecr-prune-untagged.sh --profile admin-cli-sso --regions "us-east-1 us-west-2"
+
+# Actually prune
+DRY_RUN=0 ./ecr-prune-untagged.sh --profile admin-cli-sso
+```
+
+---
+
+### `delete-ecr-repo.sh`
+
+Deletes an ECR repository; optionally deletes all contained images with `--force-images 1`.
+
+```bash
+# Preview
+./delete-ecr-repo.sh --profile admin-cli-sso --region us-east-1 --repository my-api
+
+# Delete (force if not empty)
+DRY_RUN=0 ./delete-ecr-repo.sh --profile admin-cli-sso --region us-east-1 --repository my-api --force-images 1
+```
 
 
 ---
@@ -540,13 +640,13 @@ Or simply leave them — they’re perfectly fine to ignore.
 
 
 ```bash
-./get-all-tagged-resources.sh admin-cli-sso
-./get-ec2-instances.sh admin-cli-sso
-./get-ec2-network-details.sh admin-cli-sso
-./get-ebs-volumes-all.sh admin-cli-sso
-./get-s3-buckets.sh admin-cli-sso
-./get-rds-inventory.sh admin-cli-sso
-./get-elb-inventory.sh admin-cli-sso
+./get-all-tagged-resources.sh --profile admin-cli-sso
+./get-ec2-instances.sh --profile admin-cli-sso
+./get-ec2-network-details.sh --profile admin-cli-sso
+./get-ebs-volumes-all.sh --profile admin-cli-sso
+./get-s3-buckets.sh --profile admin-cli-sso
+./get-rds-inventory.sh --profile admin-cli-sso
+./get-elb-inventory.sh --profile admin-cli-sso
 ```
 
 
@@ -554,10 +654,10 @@ Or simply leave them — they’re perfectly fine to ignore.
 
 
 ```bash
-./get-unattached-ebs.sh admin-cli-sso
-./get-unused-sgs.sh admin-cli-sso
-./get-unassociated-eips.sh admin-cli-sso
-./vpc-blockers.sh admin-cli-sso us-east-2 vpc-xxxx
+./get-unattached-ebs.sh --profile admin-cli-sso
+./get-unused-sgs.sh --profile admin-cli-sso
+./get-unassociated-eips.sh --profile admin-cli-sso
+./vpc-blockers.sh --profile admin-cli-sso --region us-east-1 --vpc-id vpc-xxxx
 ```
 
 
@@ -565,11 +665,11 @@ Or simply leave them — they’re perfectly fine to ignore.
 
 
 ```bash
-DRY_RUN=0 ./delete-unattached-ebs.sh admin-cli-sso us-east-2
-DRY_RUN=0 ./delete-unused-sgs.sh admin-cli-sso us-east-2
-DRY_RUN=0 ./release-unassociated-eips.sh admin-cli-sso
-DRY_RUN=0 ./delete-old-snapshots.sh admin-cli-sso us-east-2 30
-DRY_RUN=0 ./deregister-old-amis.sh admin-cli-sso us-east-2 90
+DRY_RUN=0 ./delete-unattached-ebs.sh --profile admin-cli-sso --region us-east-1
+DRY_RUN=0 ./delete-unused-sgs.sh --profile admin-cli-sso --region us-east-1
+DRY_RUN=0 ./release-unassociated-eips.sh --profile admin-cli-sso
+DRY_RUN=0 ./delete-old-snapshots.sh --profile admin-cli-sso --region us-east-1 --days 30
+DRY_RUN=0 ./deregister-old-amis.sh --profile admin-cli-sso --region us-east-1 --days 90
 ```
 
 
@@ -577,8 +677,8 @@ DRY_RUN=0 ./deregister-old-amis.sh admin-cli-sso us-east-2 90
 
 
 ```bash
-./vpc-blockers.sh admin-cli-sso us-east-2 vpc-xxxx
-DRY_RUN=0 ./vpc-teardown.sh admin-cli-sso us-east-2 vpc-xxxx
+./vpc-blockers.sh --profile admin-cli-sso --region us-east-1 --vpc-id vpc-xxxx
+DRY_RUN=0 ./vpc-teardown.sh --profile admin-cli-sso --region us-east-1 --vpc-id vpc-xxxx
 ```
 
 
@@ -586,7 +686,7 @@ DRY_RUN=0 ./vpc-teardown.sh admin-cli-sso us-east-2 vpc-xxxx
 
 
 ```bash
-./get-all-tagged-resources.sh admin-cli-sso
+./get-all-tagged-resources.sh --profile admin-cli-sso
 ```
 
 

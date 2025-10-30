@@ -1,63 +1,90 @@
 #!/usr/bin/env bash
 # ssm-delete-param.sh
 # Delete a single SSM Parameter Store entry by its full name (path).
-# DRY_RUN=1 (default) previews; DRY_RUN=0 performs the deletion.
-#
-# Usage:
-#   ./ssm-delete-param.sh <aws-profile> <region> <name> [--print-tags]
-#
-# Examples:
-#   ./ssm-delete-param.sh admin-cli-sso us-east-1 /mow_3_0/backend/postgres/stage/POSTGRES_DB
-#   DRY_RUN=0 ./ssm-delete-param.sh admin-cli-sso us-east-1 /mow_3_0/backend/django/stage/SECRET_KEY --print-tags
 #
 # Notes:
-#   - This deletes the parameter itself; associated tags are removed along with the resource.
-#   - No recovery after deletion unless you re-seed the value.
+# - Defaults to DRY_RUN=1. Use DRY_RUN=0 to delete.
+# - Uses ambient AWS creds unless --profile is provided (or $AWS_PROFILE is set).
+#
+# Usage:
+#   ./ssm-delete-param.sh \
+#     --region <region> \
+#     --name <ssm-path> \
+#     [--profile <aws-profile>] \
+#     [--print-tags 1]
+#
+# Examples:
+#   ./ssm-delete-param.sh --region us-east-1 --name /mow/backend/postgres/stage/POSTGRES_DB
+#   DRY_RUN=0 ./ssm-delete-param.sh --profile admin-cli-sso --region us-east-1 --name /mow/backend/django/stage/SECRET_KEY --print-tags 1
+#
+# Env:
+#   DRY_RUN=1 (default)  Preview only
+#   DRY_RUN=0            Perform deletion
 
 set -euo pipefail
 
-if [[ $# -lt 3 ]]; then
-  echo "Usage: $0 <aws-profile> <region> <name> [--print-tags]"
+need(){ command -v "$1" >/dev/null 2>&1 || { echo "❌ Missing dependency: $1"; exit 1; }; }
+usage(){
+  cat <<'USAGE'
+Usage:
+  ssm-delete-param.sh --region <region> --name <ssm-path> [--profile <name>] [--print-tags 1]
+
+Options:
+  --profile <name>   AWS CLI profile (default: $AWS_PROFILE)
+  --region <region>  AWS region (required)
+  --name <path>      Full SSM parameter name (required)
+  --print-tags 1     Show existing tags before deletion
+  -h, --help         Show this help
+
+Env:
+  DRY_RUN=1 (default)  Preview only
+  DRY_RUN=0            Perform deletion
+USAGE
   exit 1
-fi
+}
 
-need() { command -v "$1" >/dev/null 2>&1 || { echo "❌ $1 is required but not installed."; exit 1; }; }
-need aws
-need jq
+need aws; need jq
 
-PROFILE="$1"
-REGION="$2"
-NAME="$3"
-shift 3
+# Inputs / defaults
+PROFILE="${AWS_PROFILE:-}"
+REGION=""
+NAME=""
+PRINT_TAGS="0"
+DRY="${DRY_RUN:-1}"
 
-PRINT_TAGS="false"
-while (( "$#" )); do
-  case "${1:-}" in
-    --print-tags) PRINT_TAGS="true"; shift;;
-    -*) echo "❌ Unknown option: $1"; exit 1;;
-    *)  echo "❌ Unexpected positional argument: $1"; exit 1;;
+# Parse flags
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --profile)    PROFILE="${2-}"; shift 2 ;;
+    --region)     REGION="${2-}"; shift 2 ;;
+    --name)       NAME="${2-}"; shift 2 ;;
+    --print-tags) PRINT_TAGS="${2-1}"; shift 2 ;;
+    -h|--help)    usage ;;
+    *) echo "❌ Unexpected argument: $1"; usage ;;
   esac
 done
 
-DRY="${DRY_RUN:-1}"
+# Validation
+[[ -n "$REGION" ]] || { echo "❌ --region is required."; usage; }
+[[ -n "$NAME"   ]] || { echo "❌ --name is required."; usage; }
+[[ "$NAME" != /* ]] && echo "⚠️  Parameter names usually start with '/' (got: $NAME)"
 
-[[ -z "$NAME" ]] && { echo "❌ name cannot be empty"; exit 1; }
-[[ "$NAME" != /* ]] && echo "⚠️  Parameter names typically start with '/' (got: $NAME)"
-
-echo "🗑️  SSM delete parameter (single)"
-echo "  • profile: $PROFILE"
+echo "🗑️  SSM delete parameter"
+echo "  • profile: ${PROFILE:-<default>}"
 echo "  • region:  $REGION"
 echo "  • name:    $NAME"
-[[ "$DRY" != "0" ]] && echo "💡 DRY_RUN=1 (default): will NOT delete. Set DRY_RUN=0 to actually delete."
+[[ "$DRY" != "0" ]] && echo "💡 DRY_RUN=1: preview only. Set DRY_RUN=0 to delete."
 
-# Lookup parameter metadata (exists? type? version? arn?)
+# ------- Read parameter metadata (existence check)
+if [[ -n "$PROFILE" ]]; then
+  GET_CMD=(aws --profile "$PROFILE" ssm get-parameter --name "$NAME" --region "$REGION" --output json)
+else
+  GET_CMD=(aws ssm get-parameter --name "$NAME" --region "$REGION" --output json)
+fi
+
 ERR_FILE="$(mktemp)"
 set +e
-PARAM_JSON="$(aws ssm get-parameter \
-  --name "$NAME" \
-  --profile "$PROFILE" \
-  --region "$REGION" \
-  --output json 2>"$ERR_FILE")"
+PARAM_JSON="$("${GET_CMD[@]}" 2>"$ERR_FILE")"
 STATUS=$?
 set -e
 
@@ -69,10 +96,10 @@ if [[ $STATUS -ne 0 ]]; then
 fi
 rm -f "$ERR_FILE"
 
-TYPE=$(echo "$PARAM_JSON" | jq -r '.Parameter.Type')
-VERSION=$(echo "$PARAM_JSON" | jq -r '.Parameter.Version')
-ARN=$(echo "$PARAM_JSON" | jq -r '.Parameter.ARN // "-"')
-LMOD=$(echo "$PARAM_JSON" | jq -r '.Parameter.LastModifiedDate // "-"')
+TYPE=$(jq -r '.Parameter.Type' <<<"$PARAM_JSON")
+VERSION=$(jq -r '.Parameter.Version' <<<"$PARAM_JSON")
+ARN=$(jq -r '.Parameter.ARN // "-"' <<<"$PARAM_JSON")
+LMOD=$(jq -r '.Parameter.LastModifiedDate // "-"' <<<"$PARAM_JSON")
 
 echo "🔎 Found:"
 echo "  • type:    $TYPE"
@@ -80,22 +107,22 @@ echo "  • version: $VERSION"
 echo "  • arn:     $ARN"
 echo "  • updated: $LMOD"
 
-# Optionally list tag keys
-if [[ "$PRINT_TAGS" == "true" ]]; then
+# ------- Optional: list tag keys/values
+if [[ "$PRINT_TAGS" == "1" ]]; then
+  if [[ -n "$PROFILE" ]]; then
+    TAG_CMD=(aws --profile "$PROFILE" ssm list-tags-for-resource --resource-type Parameter --resource-id "$NAME" --region "$REGION" --output json)
+  else
+    TAG_CMD=(aws ssm list-tags-for-resource --resource-type Parameter --resource-id "$NAME" --region "$REGION" --output json)
+  fi
   set +e
-  TAGS_JSON="$(aws ssm list-tags-for-resource \
-    --resource-type Parameter \
-    --resource-id "$NAME" \
-    --profile "$PROFILE" \
-    --region "$REGION" \
-    --output json 2>/dev/null)"
+  TAGS_JSON="$("${TAG_CMD[@]}" 2>/dev/null)"
   TSTATUS=$?
   set -e
   if [[ $TSTATUS -eq 0 ]]; then
-    COUNT=$(echo "$TAGS_JSON" | jq '(.TagList // []) | length')
+    COUNT=$(jq '(.TagList // []) | length' <<<"$TAGS_JSON")
     if [[ "$COUNT" -gt 0 ]]; then
       echo "🏷️  Tags ($COUNT):"
-      echo "$TAGS_JSON" | jq -r '.TagList[] | "  • \(.Key)=\(.Value)"'
+      jq -r '.TagList[] | "  • \(.Key)=\(.Value)"' <<<"$TAGS_JSON"
     else
       echo "🏷️  Tags: (none)"
     fi
@@ -104,15 +131,28 @@ if [[ "$PRINT_TAGS" == "true" ]]; then
   fi
 fi
 
+# ------- DRY preview
 if [[ "$DRY" != "0" ]]; then
+  if [[ -n "$PROFILE" ]]; then
+    PREVIEW=(aws --profile "$PROFILE" ssm delete-parameter --name "$NAME" --region "$REGION")
+  else
+    PREVIEW=(aws ssm delete-parameter --name "$NAME" --region "$REGION")
+  fi
   echo "↪️  DRY RUN — would delete:"
-  echo "    aws ssm delete-parameter --name \"$NAME\" --profile \"$PROFILE\" --region \"$REGION\""
+  printf '    %q ' "${PREVIEW[@]}"; echo
   exit 0
 fi
 
+# ------- Delete
 echo "🚀 Deleting..."
+if [[ -n "$PROFILE" ]]; then
+  DEL_CMD=(aws --profile "$PROFILE" ssm delete-parameter --name "$NAME" --region "$REGION")
+else
+  DEL_CMD=(aws ssm delete-parameter --name "$NAME" --region "$REGION")
+fi
+
 set +e
-aws ssm delete-parameter --name "$NAME" --profile "$PROFILE" --region "$REGION"
+"${DEL_CMD[@]}"
 DEL_STATUS=$?
 set -e
 

@@ -1,8 +1,3 @@
 [
-  {"Key":"mow:project","Value":"mow-3-0"},
-  {"Key":"mow:component","Value":"backend"},
-  {"Key":"mow:owner","Value":"james"},
-  {"Key":"mow:managed-by","Value":"manual"},
-  {"Key":"mow:cost-center","Value":"ops-aws-ec2"},
-  {"Key":"mow:repo","Value":"github.com/your-org/mow-backend"}
+  {"Key":"mow:component","Value":"backend"}
 ]

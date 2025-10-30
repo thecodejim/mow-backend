@@ -1,62 +1,81 @@
 # AWS EC2 Manual Deployment
 
-This guide walks through a **manual deployment of the mow-3-0 backend** onto an AWS EC2 instance using Docker Compose and configuration pulled from SSM Parameter Store.  
-It builds on earlier phases where you created your AWS account, IAM Identity Center, and tagging and SSM parameter conventions.
+> This guide covers a **manual EC2 deployment of the mow backend** using Docker Compose + config in SSM Parameter Store, supporting both **stage** and **prod**.
+
+> Replace **`<ENV>`** throughout with either `stage` or `prod`.
+
+Examples used:
+
+```
+ENV=stage   # or prod
+```
 
 ---
 
-## Overview
+# Overview
 
 This phase covers:
 
 1. Prerequisites
 2. Create the EC2 Role and Policy
-3. Tagging Roles and Instance Profiles  
+3. Tagging Roles and Instance Profiles
 4. Create the Security Group
 5. Create the Key Pair (for SSH)
 6. Allocate and Tag the Elastic IP
-7. (Optional but Recommended) Add DNS A Records
-8. Make the Bootstrap Bundle and Upload to S3
-9. Build and Push Images to ECR
-10. Prepare and Launch the EC2 Instance
-11. Verify Connectivity
-12. Confirm the Role and Policy Access
-13. (Optional) Make It Resilient at Boot (systemd)
-14. Sanity Tests and Troubleshooting
-15. Using Session Manager (Optional)
+7. Add DNS A Records for the given env’s domains
+8. Create API keys / update website restrictions for Google Maps
+9. Create env file for this env
+10. Upload + tag env file to SSM
+11. Make the Bootstrap Bundle + Upload to S3
+12. Build + Push Images to ECR
+13. Prepare + Launch the EC2 Instance
+14. Verify Connectivity
+15. Confirm Role and Policy Access
+16. Sanity Tests + Troubleshooting
 
 ---
 
-## 1. Prerequisites
+# 1) Prerequisites
 
-You should already have:
+You should have:
 
-- A working **AWS CLI profile**, e.g. `admin-cli-sso`
-- Your **SSM Parameter Store** set up with application secrets and configuration under paths like:
+* Working AWS CLI profile:
 
+  ```
+  PROFILE="admin-cli-sso"
+  ```
+* The backend repo checked out containing:
 
-```
-/mow_3_0/backend/django/stage/...
-/mow_3_0/backend/postgres/stage/...
-```
+  ```
+  docker-compose.base.yml
+  docker-compose.prod.yml
+  docker-compose.deploy.yml
+  aws/scripts/user-data.sh
+  aws/scripts/build-and-push-ecr.sh
+  aws/scripts/ssm-to-env.sh
+  ```
+* Knowledge of which environment you’re deploying:
 
-
-- A working tagging plan
-- Docker images and compose files in your repo:
-- `docker-compose.base.yml`
-- `docker-compose.prod.yml`
-
+  ```
+  PROJECT=mow  # or your custom project name
+  ENV=stage    # or prod
+  ```
 
 ---
 
-## 2. Create the EC2 Role and Instance Profile
+# 2) Create the EC2 Role + Policy
 
-This instance role allows the EC2 instance to read configuration and secrets from SSM for the `stage` environment only.
+> Name must be environment-aware — *do not hardcode stage*
 
+```
+ROLE_NAME="mow-backend-ec2-${ENV}-role"
+```
+
+## Create the Role
 
 ```bash
 aws iam create-role \
---role-name mow-3-0-backend-ec2-stage-ssm-reader \
+--role-name "$ROLE_NAME" \
 --assume-role-policy-document '{
   "Version": "2012-10-17",
   "Statement": [
@@ -67,594 +86,956 @@ aws iam create-role \
     }
   ]
 }' \
---profile admin-cli-sso
+--profile "$PROFILE"
+```
+
+## Tag the Role
+
+After creating the role, tag it so ownership, environment, and automation are clear.
+Tags do **not** propagate automatically to the **instance profile** (you’ll tag that in the next section).
+
+### Why tags here?
+
+* Consistent `mow:` schema for searchability and governance
+* ABAC/guardrail readiness (e.g., restrict `iam:PassRole` by tags)
+* Human-friendly `Name` to spot it quickly in the console
+
+### Apply tags to the role
+
+```bash
+# Uses variables defined earlier:
+# ENV=stage|prod, PROFILE=admin-cli-sso, ROLE_NAME="mow-backend-ec2-${ENV}"
+
+aws iam tag-role \
+  --role-name "$ROLE_NAME" \
+  --tags \
+    Key=mow:project,Value=mow \
+    Key=mow:component,Value=backend \
+    Key=mow:environment,Value=${ENV} \
+    Key=mow:owner,Value=james \
+    Key=mow:managed-by,Value=manual \
+    Key=Name,Value=${ROLE_NAME} \
+  --profile "$PROFILE"
+```
+
+- Roles do **not** need cost-center tags 
+- No repo tag required, since these are AWS-only objects
+
+### Verify tags
+
+```bash
+aws iam list-role-tags \
+  --role-name "$ROLE_NAME" \
+  --profile "$PROFILE"
+```
+
+Expected (example for `ENV=prod`):
+
+```json
+{
+  "Tags": [
+    {"Key": "mow:project",     "Value": "mow"},
+    {"Key": "mow:component",   "Value": "backend"},
+    {"Key": "mow:environment", "Value": "prod"},
+    {"Key": "mow:owner",       "Value": "james"},
+    {"Key": "mow:managed-by",  "Value": "manual"},
+    {"Key": "Name",            "Value": "mow-backend-ec2-prod-role"}
+  ]
+}
+```
+
+> Notes
+>
+> * Keep tags **environment-aware** (avoid hardcoding).
+> * IAM resources have an AWS tag limit per resource (~50).
+> * You’ll **also tag the instance profile** created for this role in the next step.
+
+---
+
+## Attach SSM Read Policy (env-restricted)
+
+This policy allows SSM list + single-get under:
+
+```
+/mow/backend/<ENV>/*
 ```
 
 
-### Attach Policy (Stage-Only SSM Read + EC2 Describe)
-
-Attach a single inline policy combining both SSM stage-only read access and EC2 describe permissions to the `mow-3-0-backend-ec2-stage-ssm-reader` role.
-
-AllowListByPathForProject, AllowStageRead, DenyNonStageSingleGets and DecryptViaSSMOnly are needed to read ssm params (env vars).
-
-AllowEC2Describe is needed in user-data.sh to format the postgres-data volume.
+- Replace `<ENV>` appropriately. 
+- SSM paths must be env-aware.
 
 
 ```bash
 aws iam put-role-policy \
-  --role-name mow-3-0-backend-ec2-stage-ssm-reader \
-  --policy-name mow-3-0-backend-ec2-stage-ssm-read-and-ec2-describe \
-  --policy-document '{
-        "Version": "2012-10-17",
-        "Statement": [
-            {
-                "Sid": "AllowListByPathForProject",
-                "Effect": "Allow",
-                "Action": "ssm:GetParametersByPath",
-                "Resource": [
-                    "arn:aws:ssm:us-east-1:*:parameter/mow_3_0/backend",
-                    "arn:aws:ssm:us-east-1:*:parameter/mow_3_0/backend/*"
-                ]
-            },
-            {
-                "Sid": "AllowStageRead",
-                "Effect": "Allow",
-                "Action": [
-                    "ssm:GetParameter",
-                    "ssm:GetParameters"
-                ],
-                "Resource": "arn:aws:ssm:us-east-1:*:parameter/mow_3_0/backend/*/stage/*"
-            },
-            {
-                "Sid": "DenyNonStageSingleGets",
-                "Effect": "Deny",
-                "Action": [
-                    "ssm:GetParameter",
-                    "ssm:GetParameters"
-                ],
-                "NotResource": "arn:aws:ssm:us-east-1:*:parameter/mow_3_0/backend/*/stage/*"
-            },
-            {
-                "Sid": "DecryptViaSSMOnly",
-                "Effect": "Allow",
-                "Action": "kms:Decrypt",
-                "Resource": "*",
-                "Condition": {
-                    "StringEquals": {
-                        "kms:ViaService": "ssm.us-east-1.amazonaws.com"
-                    }
-                }
-            },
-            {
-                "Sid": "AllowEC2Describe",
-                "Effect": "Allow",
-                "Action": [
-                    "ec2:DescribeVolumes",
-                    "ec2:DescribeInstances"
-                ],
-                "Resource": "*"
-            }
+  --role-name "$ROLE_NAME" \
+  --policy-name "mow-backend-ec2-${ENV}-ssm-read" \
+  --policy-document "{
+    \"Version\": \"2012-10-17\",
+    \"Statement\": [
+      {
+        \"Sid\": \"AllowListByPathForProject\",
+        \"Effect\": \"Allow\",
+        \"Action\": \"ssm:GetParametersByPath\",
+        \"Resource\": [
+          \"arn:aws:ssm:us-east-1:*:parameter/mow/backend\",
+          \"arn:aws:ssm:us-east-1:*:parameter/mow/backend/*\"
         ]
-    }' \
-  --profile admin-cli-sso
+      },
+      {
+        \"Sid\": \"AllowEnvRead\",
+        \"Effect\": \"Allow\",
+        \"Action\": [
+          \"ssm:GetParameter\",
+          \"ssm:GetParameters\"
+        ],
+        \"Resource\": \"arn:aws:ssm:us-east-1:*:parameter/mow/backend/*/${ENV}/*\"
+      },
+      {
+        \"Sid\": \"DenyNonEnvSingleGets\",
+        \"Effect\": \"Deny\",
+        \"Action\": [
+          \"ssm:GetParameter\",
+          \"ssm:GetParameters\"
+        ],
+        \"NotResource\": \"arn:aws:ssm:us-east-1:*:parameter/mow/backend/*/${ENV}/*\"
+      },
+      {
+        \"Sid\": \"DecryptViaSSMOnly\",
+        \"Effect\": \"Allow\",
+        \"Action\": \"kms:Decrypt\",
+        \"Resource\": \"*\",
+        \"Condition\": {
+          \"StringEquals\": {
+            \"kms:ViaService\": \"ssm.us-east-1.amazonaws.com\"
+          }
+        }
+      }
+    ]
+  }" \
+  --profile "$PROFILE"
 ```
-
-
-### Create Instance Profile and attach role
-
-
-```bash
-aws iam create-instance-profile \
-  --instance-profile-name mow-3-0-backend-ec2-stage-ssm-reader-profile \
-  --profile admin-cli-sso
-
-aws iam add-role-to-instance-profile \
-  --instance-profile-name mow-3-0-backend-ec2-stage-ssm-reader-profile \
-  --role-name mow-3-0-backend-ec2-stage-ssm-reader \
-  --profile admin-cli-sso
-```
-
 
 ---
 
-## 3. Tagging the Role and Instance Profile
-
-You can tag both the IAM role and instance profile for cost and ownership tracking:
-
+## Put EC2 Describe Policy
 
 ```bash
-aws iam tag-role \
-  --role-name mow-3-0-backend-ec2-stage-ssm-reader \
-  --tags \
-    Key=mow:project,Value=mow-3-0 \
-    Key=mow:component,Value=backend \
-    Key=mow:environment,Value=stage \
-    Key=mow:owner,Value=james \
-    Key=mow:managed-by,Value=manual \
-  --profile admin-cli-sso
+aws iam put-role-policy \
+  --role-name "$ROLE_NAME" \
+  --policy-name "mow-backend-ec2-${ENV}-ec2-describe" \
+  --policy-document '{
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Sid": "AllowEC2Describe",
+        "Effect": "Allow",
+        "Action": [
+          "ec2:DescribeVolumes",
+          "ec2:DescribeInstances"
+        ],
+        "Resource": "*"
+      }
+    ]
+  }' \
+  --profile "$PROFILE"
 ```
+
+### Verify
+
+```bash
+aws iam list-role-policies --role-name $ROLE_NAME --profile $PROFILE                                                                                         
+
+```
+
+## Attach ECR Read-Only Policy
+
+```bash
+aws iam attach-role-policy \
+  --role-name "$ROLE_NAME" \
+  --policy-arn arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly \
+  --profile "$PROFILE"
+```
+
+### Verify
+
+```bash
+aws iam list-attached-role-policies --role-name "$ROLE_NAME" --profile "$PROFILE"
+```
+
+Expected (example for `ENV=prod`):
+
+```json
+{
+    "PolicyNames": [
+        "mow-backend-ec2-prod-ec2-describe",
+        "mow-backend-ec2-prod-ssm-read"
+    ]
+}
+```
+
+---
+
+## Create Instance Profile + attach role
+
+```bash
+PROFILE_NAME="mow-backend-ec2-${ENV}-profile"
+
+aws iam create-instance-profile \
+  --instance-profile-name "$PROFILE_NAME" \
+  --profile "$PROFILE"
+
+aws iam add-role-to-instance-profile \
+  --instance-profile-name "$PROFILE_NAME" \
+  --role-name "$ROLE_NAME" \
+  --profile "$PROFILE"
+```
+
+Verify:
+
+```bash
+aws iam get-instance-profile \
+  --instance-profile-name "$PROFILE_NAME" \
+  --profile "$PROFILE"
+```
+
+---
+
+# 3) Tag Instance Profile
+
+- Instance Profiles do **not** need cost-center tags 
+- No repo tag required, since these are AWS-only objects
 
 
 ```bash
 aws iam tag-instance-profile \
-  --instance-profile-name mow-3-0-backend-ec2-stage-ssm-reader-profile \
+  --instance-profile-name "$PROFILE_NAME" \
   --tags \
-    Key=mow:project,Value=mow-3-0 \
+    Key=mow:project,Value=mow \
     Key=mow:component,Value=backend \
-    Key=mow:environment,Value=stage \
+    Key=mow:environment,Value=${ENV} \
     Key=mow:owner,Value=james \
     Key=mow:managed-by,Value=manual \
-  --profile admin-cli-sso
+    Key=Name,Value=${PROFILE_NAME} \
+  --profile "$PROFILE"
 ```
-
 
 ---
 
-## 4. Create the Security Group
+# 4. Create the Security Group
 
 Caddy and Let’s Encrypt require both HTTP (80) and HTTPS (443) for ACME validation.
 
 
 ```bash
-aws ec2 create-security-group \
-  --group-name mow-3-0-backend-ec2-stage-web-sg \
-  --description "Web access for mow-3-0 backend stage" \
-  --vpc-id vpc-xxxxxxxxxxxxxxxxx \
-  --profile admin-cli-sso
+SG_NAME="mow-backend-ec2-${ENV}-web-sg"
+
+REGION=us-east-1
+
+VPC_ID=$(aws ec2 describe-vpcs \
+  --filters "Name=isDefault,Values=true" \
+  --query "Vpcs[0].VpcId" \
+  --output text \
+  --region "$REGION" \
+  --profile "$PROFILE")
+
+echo $VPC_ID
+
+SG_ID=$(aws ec2 create-security-group \
+  --group-name "$SG_NAME" \
+  --description "Web access for mow backend ${ENV}" \
+  --vpc-id "$VPC_ID" \
+  --profile "$PROFILE" \
+  --query "GroupId" \
+  --output text)
+
+echo "Security Group ID: $SG_ID"
 ```
 
+### Tag the Security Group
 
-### Allow Web Traffic
+After creating the Security Group, apply standard `mow:` tags for ownership, environment, and traceability.
 
+```bash
+# Uses:
+#   ENV=stage|prod
+#   PROFILE=admin-cli-sso
+#   REGION=us-east-1
+#   SG_NAME="mow-backend-ec2-${ENV}-web-sg"
+#   SG_ID (from the last step)
+
+aws ec2 create-tags \
+  --resources "$SG_ID" \
+  --tags \
+    Key=mow:project,Value=mow \
+    Key=mow:component,Value=backend \
+    Key=mow:environment,Value=${ENV} \
+    Key=mow:owner,Value=james \
+    Key=mow:managed-by,Value=manual \
+    Key=Name,Value=${SG_NAME} \
+  --region "$REGION" \
+  --profile "$PROFILE"
+````
+
+### Allow Inbound Access
 
 ```bash
 aws ec2 authorize-security-group-ingress \
-  --group-name mow-3-0-backend-ec2-stage-web-sg \
+  --group-name "$SG_NAME" \
   --protocol tcp --port 80 --cidr 0.0.0.0/0 \
-  --profile admin-cli-sso
+  --profile "$PROFILE"
 
 aws ec2 authorize-security-group-ingress \
-  --group-name mow-3-0-backend-ec2-stage-web-sg \
+  --group-name "$SG_NAME" \
   --protocol tcp --port 443 --cidr 0.0.0.0/0 \
-  --profile admin-cli-sso
+  --profile "$PROFILE"
 ```
 
-
-### Allow SSH From Your IP
-
+Restrict SSH (`22`) to **your** public IP only:
 
 ```bash
+MY_IP=$(curl -s ifconfig.me)
+echo $MY_IP
+
 aws ec2 authorize-security-group-ingress \
-  --group-name mow-3-0-backend-ec2-stage-web-sg \
-  --protocol tcp --port 22 --cidr <your.ip.address>/32 \
-  --profile admin-cli-sso
+  --group-name "$SG_NAME" \
+  --protocol tcp --port 22 --cidr ${MY_IP}/32 \
+  --profile "$PROFILE"
 ```
-
-
-> 💡 Tip: Use `curl ifconfig.me` to check your current public IP before connecting.
 
 ---
 
-## 5. Create the Key Pair (SSH Access)
-
+# 5) Create the Key Pair
 
 ```bash
+KEY_NAME="mow-backend-ec2-${ENV}-key"
+
 aws ec2 create-key-pair \
-  --key-name mow-3-0-backend-ec2-stage-key \
+  --key-name "$KEY_NAME" \
   --query 'KeyMaterial' \
-  --output text > mow-3-0-backend-ec2-stage-key.pem
-chmod 400 mow-3-0-backend-ec2-stage-key.pem
+  --region "$REGION" \
+  --profile "$PROFILE" \
+  --output text > "${KEY_NAME}.pem"
+
+chmod 400 "${KEY_NAME}.pem"
 ```
 
+### Tag the Key Pair
+
+EC2 Key Pairs **can be tagged**.  
+After creating the key, tag it with standard `mow:` tags so ownership and environment are clear.
+
+```bash
+# Uses:
+#   ENV=stage|prod
+#   PROFILE=admin-cli-sso
+#   REGION=us-east-1
+#   KEY_NAME="mow-backend-ec2-${ENV}-key"
+
+# Look up Key Pair ID (required for tagging)
+KEYPAIR_ID=$(aws ec2 describe-key-pairs \
+  --key-names "$KEY_NAME" \
+  --query "KeyPairs[0].KeyPairId" \
+  --output text \
+  --region "$REGION" \
+  --profile "$PROFILE")
+
+echo "KeyPair ID: $KEYPAIR_ID"
+
+aws ec2 create-tags \
+  --resources "$KEYPAIR_ID" \
+  --tags \
+    Key=mow:project,Value=mow \
+    Key=mow:component,Value=backend \
+    Key=mow:environment,Value=${ENV} \
+    Key=mow:owner,Value=james \
+    Key=mow:managed-by,Value=manual \
+    Key=Name,Value=${KEY_NAME} \
+  --region "$REGION" \
+  --profile "$PROFILE"
+```
 
 ---
 
-## 6. Allocate and Tag the Elastic IP
-
+# 6) Allocate + Tag Elastic IP
 
 ```bash
-aws ec2 allocate-address \
+ALLOC=$(aws ec2 allocate-address \
   --domain vpc \
-  --profile admin-cli-sso
+  --query AllocationId \
+  --output text \
+  --profile "$PROFILE")
 ```
 
+```bash
+echo $ALLOC
+```
 
-Tag the Elastic IP:
-
+Tag it:
 
 ```bash
 aws ec2 create-tags \
-  --resources <allocation-id> \
+  --resources "$ALLOC" \
   --tags \
-    Key=Name,Value=mow-3-0-backend-ec2-stage-eip \         
-    Key=mow:project,Value=mow-3-0 \
+    Key=mow:project,Value=mow \
     Key=mow:component,Value=backend \
+    Key=mow:environment,Value=${ENV} \
     Key=mow:owner,Value=james \
     Key=mow:managed-by,Value=manual \
     Key=mow:cost-center,Value=ops-aws-ec2 \
-    Key=mow:repo,Value=github.com/your-org/mow-backend \
-    Key=mow:environment,Value=stage \
-  --profile admin-cli-sso
+    Key=Name,Value=mow-backend-ec2-${ENV}-eip \
+  --profile "$PROFILE"
 ```
 
-
 ---
 
-## 7. (Optional but Recommended) Add DNS A Records
 
-Once you have the Elastic IP, create A records for your domain before deploying to avoid Let's Encrypt rate limits.
+# 7) Add DNS A Records
 
----
+Before configuring Caddy + Let’s Encrypt, create **A records** that point your environment’s
+public Elastic IP (EIP) to your backend domain(s).
 
-## 8. Make the Bootstrap Bundle and Upload to S3
+## Get the EIP Address
 
-### Create the Bootstrap Zip
-
-Run from the repo root (puts files at the zip root):
-
+If you stored the allocation ID in `ALLOC` (from the earlier step), retrieve the public IP:
 
 ```bash
-zip -j compose-bundle.zip \
+EIP=$(aws ec2 describe-addresses \
+  --allocation-ids "$ALLOC" \
+  --query "Addresses[0].PublicIp" \
+  --output text \
+  --region "$REGION" \
+  --profile "$PROFILE")
+
+echo "$EIP"
+````
+
+If you need to locate the EIP by tag instead:
+
+```bash
+EIP=$(aws ec2 describe-addresses \
+  --filters "Name=tag:mow:environment,Values=${ENV}" \
+            "Name=tag:mow:component,Values=backend" \
+  --query "Addresses[0].PublicIp" \
+  --output text \
+  --region "$REGION" \
+  --profile "$PROFILE")
+
+echo "$EIP"
+```
+
+> Result should look like: `3.214.xxx.xxx`
+
+---
+
+## Create A Records
+
+In your DNS management system, create A records pointing to the EIP:
+
+| Hostname Format               | Example                         |
+|-------------------------------|---------------------------------|
+| `<domain_name>`               | `mow.example.com`               |
+| `www.<domain_name>`           | `www.mow.example.com`           |
+| `admin.<domain_name>`         | `admin.mow.example.com`         |
+| `portal.<domain_name>`        | `portal.mow.example.com`        |
+| `developer.<domain_name>`     | `developer.mow.example.com`     |
+| `api.developer.<domain_name>` | `api.developer.mow.example.com` |
+| `grafana.<domain_name>`       | `grafana.mow.example.com`       |
+| `prometheus.<domain_name>`    | `prometheus.mow.example.com`    |
+
+All of these should point to:
+
+```
+A → <EIP>
+```
+
+> How you do this will vary depending on DNS provider (e.g., Route53, Cloudflare, Namecheap, Google Domains, etc.).
+
+Once DNS propagates, the instance will be able to serve HTTPS via Caddy + LE.
+
+---
+
+
+# 8) Create/Update Google Maps API Website Restrictions
+
+See: [Google Maps API Keys — Setup, Security & Environment Guide](./google_maps_api_key_guide.md)
+
+Update allowed IPs with the new Elastic IP.
+
+---
+
+# 9) Create env file for <ENV>
+
+See: [Environment Files for Dev, Stage, and Prod](./env_file_setup.md)
+
+Example:
+
+```
+.env.stage
+```
+
+---
+
+# 10) Upload + Tag env file into SSM
+
+The application environment configuration for this EC2 deployment is stored in **SSM Parameter Store** under:
+
+```
+
+/mow/backend/<ENV>/*
+
+````
+
+This step uploads the `.env.<ENV>` file to SSM and applies standardized tags.  
+For general background + advanced usage, see:  
+➡ [AWS Systems Manager Parameter Store](./aws_ssm_parameter_store.md)
+
+---
+
+## Upload env file to SSM
+
+We first define a small temporary tag file containing **dynamic / implementation-specific metadata**.  
+These tags are layered on top of the project’s shared tag definitions.
+
+```bash
+EXTRA_TAGS="$(mktemp)"
+cat > "$EXTRA_TAGS" <<'JSON'
+[
+  {"Key":"mow:project","Value":"mow"},
+  {"Key":"mow:owner","Value":"james"},
+  {"Key":"mow:managed-by","Value":"manual"},
+  {"Key":"mow:repo","Value":"github.com/<your-org>/mow-backend"},
+  {"Key":"mow:version","Value":"backend@1.0.0"}
+]
+JSON
+````
+
+Now seed SSM parameters from the `.env.<ENV>` file:
+
+```bash
+./aws/scripts/ssm-seed-from-env.sh \
+  --region us-east-1 \
+  --project mow \
+  --environment ${ENV} \
+  --env-file .env.${ENV} \
+  --print-keys \
+  --extra-tag-file "$EXTRA_TAGS" \
+  --profile "$PROFILE"
+```
+
+This will:
+
+- Create or update parameters under `/mow/backend/<ENV>/...`
+- Apply `mow:*` tags + `Name` consistently
+- Print the keys written to SSM
+- Merge in the ephemeral/dynamic tags from `EXTRA_TAGS`
+
+> **Note:**
+> `EXTRA_TAGS` is used because some values (e.g., `mow:owner`, `mow:version`) may change across workflows or implementations.
+
+For more advanced workflows (multi-service envs, layering, bulk modification, CI/CD tagging), see:
+➡ See: [AWS Systems Manager Parameter Store](./aws_ssm_parameter_store.md)
+
+---
+
+# 11) Create Bootstrap Bundle + Upload to S3
+
+```bash
+zip -j bootstrap-bundle.zip \
   docker-compose.base.yml \
   docker-compose.prod.yml \
   docker-compose.deploy.yml \
   aws/scripts/ssm-to-env.sh
 ```
 
-
-### Create & Tag the S3 Bucket, Upload the Bundle
-
+Create bucket:
 
 ```bash
 REGION="us-east-1"
 BUCKET="mow-bootstrap-artifacts-${REGION}"
-PROJECT_PATH="mow-3-0/backend/stage"
-PROFILE="admin-cli-sso"
+PROJECT_PATH="mow/backend/${ENV}"
 
-# Create bucket (special case: us-east-1 has no LocationConstraint)
 aws s3api create-bucket \
   --bucket "$BUCKET" \
   --region "$REGION" \
   --profile "$PROFILE" || true
+```
 
-# Tag bucket
+Tag bucket:
+
+(replace <your-org> with the real GitHub org)
+
+```bash
+REPO_URL="https://github.com/<your-org>/mow-backend"
+
 aws s3api put-bucket-tagging \
   --bucket "$BUCKET" \
-  --tagging '{
-    "TagSet": [
-      {"Key": "Name", "Value": "mow-3-0-backend-stage-bootstrap"},
-      {"Key": "mow:project", "Value": "mow-3-0"},
-      {"Key": "mow:component", "Value": "backend"},
-      {"Key": "mow:environment", "Value": "stage"},
-      {"Key": "mow:owner", "Value": "james"},
-      {"Key": "mow:managed-by", "Value": "manual"},
-      {"Key": "mow:cost-center", "Value": "ops-aws-s3"},
-      {"Key": "mow:repo", "Value": "github.com/your-org/mow-backend"},
-      {"Key": "mow:version", "Value": "backend@2025.10.0"}
+  --tagging "{
+    \"TagSet\": [
+      {\"Key\": \"Name\",            \"Value\": \"mow-backend-${ENV}-bootstrap\"},
+      {\"Key\": \"mow:project\",     \"Value\": \"mow\"},
+      {\"Key\": \"mow:component\",   \"Value\": \"backend\"},
+      {\"Key\": \"mow:environment\", \"Value\": \"${ENV}\"},
+      {\"Key\": \"mow:owner\",       \"Value\": \"james\"},
+      {\"Key\": \"mow:managed-by\",  \"Value\": \"manual\"},
+      {\"Key\": \"mow:cost-center\", \"Value\": \"ops-aws-s3\"},
+      {\"Key\": \"mow:repo\",        \"Value\": \"${REPO_URL}\"},
+      {\"Key\": \"mow:version\",     \"Value\": \"backend@1.0.0\"}
     ]
-  }' \
+  }" \
   --profile "$PROFILE"
+```
 
-# Upload bundle
-aws s3 cp compose-bundle.zip \
-  "s3://${BUCKET}/${PROJECT_PATH}/compose-bundle.zip" \
+Upload:
+
+```bash
+aws s3 cp bootstrap-bundle.zip \
+  "s3://${BUCKET}/${PROJECT_PATH}/bootstrap-bundle.zip" \
   --region "$REGION" \
   --profile "$PROFILE" \
   --sse AES256
 ```
 
-
-### Give the EC2 Instance Role Read Access to the S3 Bundle
-
+### Give S3 read access to EC2 Role
 
 ```bash
-INSTANCE_ROLE_NAME=mow-3-0-backend-ec2-stage-ssm-reader
-BUCKET=mow-bootstrap-artifacts-us-east-1
-PREFIX=mow-3-0/backend/stage/
-
-cat > /tmp/s3-read-bootstrap.json <<EOF
-{
-  "Version": "2012-10-17",
-  "Statement": [
-    {
-      "Sid": "ListBucketPrefix",
-      "Effect": "Allow",
-      "Action": [ "s3:ListBucket" ],
-      "Resource": "arn:aws:s3:::${BUCKET}",
-      "Condition": { "StringLike": { "s3:prefix": [ "${PREFIX}*" ] } }
-    },
-    {
-      "Sid": "GetObjectsUnderPrefix",
-      "Effect": "Allow",
-      "Action": [ "s3:GetObject" ],
-      "Resource": "arn:aws:s3:::${BUCKET}/${PREFIX}*"
-    }
-  ]
-}
-EOF
-
 aws iam put-role-policy \
-  --role-name "$INSTANCE_ROLE_NAME" \
-  --policy-name s3-read-bootstrap \
-  --policy-document file:///tmp/s3-read-bootstrap.json
+  --role-name "$ROLE_NAME" \
+  --policy-name "s3-read-bootstrap" \
+  --policy-document "{
+    \"Version\": \"2012-10-17\",
+    \"Statement\": [
+      {
+        \"Sid\": \"ListBucketPrefix\",
+        \"Effect\": \"Allow\",
+        \"Action\": [ \"s3:ListBucket\" ],
+        \"Resource\": \"arn:aws:s3:::mow-bootstrap-artifacts-us-east-1\",
+        \"Condition\": {
+          \"StringLike\": {
+            \"s3:prefix\": [ \"mow/backend/${ENV}/*\" ]
+          }
+        }
+      },
+      {
+        \"Sid\": \"GetObjectsUnderPrefix\",
+        \"Effect\": \"Allow\",
+        \"Action\": [ \"s3:GetObject\" ],
+        \"Resource\": \"arn:aws:s3:::mow-bootstrap-artifacts-us-east-1/mow/backend/${ENV}/*\"
+      }
+    ]
+  }" \
+  --profile "$PROFILE"
 ```
-
 
 ---
 
-## 9. **Build and Push Images to ECR**
+# 12) Build + Push Images to ECR
 
-Before launching your new instance, you must ensure your latest Docker images are built and pushed to AWS ECR.
-These will be the same images your EC2 instance will pull on startup.
+Use the script:
 
-### Build and Push Script
+```
+aws/scripts/build-and-push-ecr.sh
+```
 
-From your repo root, run:
+Key features:
 
+* Multi-arch build + tag
+* Tagged with `:<SHA>` + `:<ENV>`
+* Creates repos if missing
+* Many flags supported
+
+Examples:
 
 ```bash
-chmod +x aws/scripts/build-and-push-ecr.sh
+./aws/scripts/build-and-push-ecr.sh --profile "$PROFILE"
+./aws/scripts/build-and-push-ecr.sh --profile "$PROFILE" --env prod
+./aws/scripts/build-and-push-ecr.sh --profile "$PROFILE" --images django,caddy
 ```
-
-Then build and push all backend images:
-
-```bash
-./aws/scripts/build-and-push-ecr.sh --profile admin-cli-sso
-```
-
-
-This will:
-
-* Build multi-arch images (`linux/amd64,linux/arm64`)
-* Push them to ECR under both `:<SHA>` and `:stage` tags
-* Automatically create any missing ECR repositories under:
-
-```
-<account>.dkr.ecr.us-east-1.amazonaws.com/mow-3-0/backend/stage/<image>
-```
-
-### Useful Options
-
-* Build only selected images:
-
-
-```bash
-./aws/scripts/build-and-push-ecr.sh --profile admin-cli-sso --images django,caddy
-```
-
-
-* Dry run (no push):
-
-
-```bash
-./aws/scripts/build-and-push-ecr.sh --profile admin-cli-sso --dry-run
-```
-
-
-* Skip updating the moving `:stage` tag:
-
-
-```bash
-./aws/scripts/build-and-push-ecr.sh --profile admin-cli-sso --no-stage
-```
-
-
-Once this completes successfully, your EC2 instance can pull images tagged as `:stage` during deployment.
 
 ---
 
-## 10. Prepare and Launch the EC2 Instance
+# 13) Prepare + Launch the EC2 Instance
 
-### Get the Latest Ubuntu 24.04 ARM64 AMI
-
+Get SG ID if needed:
 
 ```bash
-aws ssm get-parameters \
+SG_ID=$(aws ec2 describe-security-groups \
+  --filters "Name=group-name,Values=${SG_NAME}" \
+  --query "SecurityGroups[*].GroupId" \
+  --output text \
+  --region "$REGION" \
+  --profile "$PROFILE")
+```
+
+Get AMI:
+
+```bash
+AMI=$(aws ssm get-parameters \
   --names /aws/service/canonical/ubuntu/server/24.04/stable/current/arm64/hvm/ebs-gp3/ami-id \
-  --region us-east-1 \
   --query "Parameters[0].Value" \
   --output text \
-  --profile admin-cli-sso
+  --profile "$PROFILE")
 ```
 
-
-### Create the Instance
-
-This guide assumes you are in the root dir of the backend project, such that this filepath is correct:
-
-`--user-data file://aws/scripts/user-data.sh`
-
+Launch:
 
 ```bash
-aws ec2 run-instances \
-  --image-id <latest-ami-id> \
+TEMPLATE="aws/scripts/user-data.sh"
+TMP_USER_DATA="$(mktemp -t user-data.XXXXXXXX.sh)"
+
+sed -e "s|__REGION__|${REGION}|g" \
+    -e "s|__PROJECT__|${PROJECT}|g" \
+    -e "s|__ENVIRONMENT__|${ENV}|g" \
+    "$TEMPLATE" > "$TMP_USER_DATA"
+
+chmod 644 "$TMP_USER_DATA"
+echo "Rendered user-data → $TMP_USER_DATA"
+
+INSTANCE_ID=$(aws ec2 run-instances \
+  --image-id "$AMI" \
   --instance-type t4g.medium \
-  --key-name mow-3-0-backend-ec2-stage-key \
-  --iam-instance-profile Name=mow-3-0-backend-ec2-stage-ssm-reader-profile \
-  --security-group-ids <sg-id> \
+  --key-name "$KEY_NAME" \
+  --iam-instance-profile Name="$PROFILE_NAME" \
+  --security-group-ids "$SG_ID" \
   --block-device-mappings '[
     {
       "DeviceName":"/dev/sda1",
-      "Ebs":{"VolumeSize":20,"VolumeType":"gp3","DeleteOnTermination":true}
-    }
-  ]' \
-  --user-data file://aws/scripts/user-data.sh \
-  --tag-specifications '[
-    {
-      "ResourceType":"instance",
-      "Tags":[
-        {"Key":"Name","Value":"mow-3-0-backend-ec2-stage"},
-        {"Key":"mow:project","Value":"mow-3-0"},
-        {"Key":"mow:component","Value":"backend"},
-        {"Key":"mow:owner","Value":"james"},
-        {"Key":"mow:managed-by","Value":"manual"},
-        {"Key":"mow:cost-center","Value":"ops-aws-ec2"},
-        {"Key":"mow:repo","Value":"github.com/your-org/mow-backend"},
-        {"Key":"mow:environment","Value":"stage"}
-      ]
+      "Ebs":{"VolumeSize":12,"VolumeType":"gp3","DeleteOnTermination":true,"Encrypted":true}
     },
     {
-      "ResourceType":"volume",
-      "Tags":[
-        {"Key":"Name","Value":"mow-3-0-backend-ec2-stage-root"},
-        {"Key":"mow:project","Value":"mow-3-0"},
-        {"Key":"mow:component","Value":"backend"},
-        {"Key":"mow:owner","Value":"james"},
-        {"Key":"mow:managed-by","Value":"manual"},
-        {"Key":"mow:cost-center","Value":"ops-aws-ec2"},
-        {"Key":"mow:repo","Value":"github.com/your-org/mow-backend"},
-        {"Key":"mow:environment","Value":"stage"}
-      ]
+      "DeviceName":"/dev/sdb",
+      "Ebs":{"VolumeSize":8,"VolumeType":"gp3","DeleteOnTermination":false,"Encrypted":true}
     }
   ]' \
+  --user-data file://"$TMP_USER_DATA" \
+  --tag-specifications "[
+    {
+      \"ResourceType\":\"instance\",
+      \"Tags\":[
+        {\"Key\":\"Name\",\"Value\":\"mow-backend-ec2-${ENV}\"},
+        {\"Key\":\"mow:project\",\"Value\":\"${PROJECT}\"},
+        {\"Key\":\"mow:component\",\"Value\":\"backend\"},
+        {\"Key\":\"mow:owner\",\"Value\":\"james\"},
+        {\"Key\":\"mow:managed-by\",\"Value\":\"manual\"},
+        {\"Key\":\"mow:cost-center\",\"Value\":\"ops-aws-ec2\"},
+        {\"Key\":\"mow:repo\",\"Value\":\"https://github.com/thecodejim/mow-backend\"},
+        {\"Key\":\"mow:environment\",\"Value\":\"${ENV}\"}
+      ]
+    }
+  ]" \
   --count 1 \
-  --region us-east-1 \
-  --profile admin-cli-sso
+  --region "$REGION" \
+  --profile "$PROFILE" \
+  --query 'Instances[0].InstanceId' \
+  --output text)
+
+aws ec2 wait instance-running \
+  --instance-ids "$INSTANCE_ID" \
+  --region "$REGION" \
+  --profile "$PROFILE"
+
+echo $INSTANCE_ID
 ```
 
+---
 
-Then associate the Elastic IP:
+## Tag attached volumes
 
+```bash
+ROOT_VOL_ID=$(aws ec2 describe-instances \
+  --instance-ids "$INSTANCE_ID" \
+  --query "Reservations[0].Instances[0].BlockDeviceMappings[?DeviceName=='/dev/sda1'].Ebs.VolumeId" \
+  --output text --region "$REGION" --profile "$PROFILE")
+
+DATA_VOL_ID=$(aws ec2 describe-instances \
+  --instance-ids "$INSTANCE_ID" \
+  --query "Reservations[0].Instances[0].BlockDeviceMappings[?DeviceName=='/dev/sdb'].Ebs.VolumeId" \
+  --output text --region "$REGION" --profile "$PROFILE")
+
+echo "ROOT_VOL_ID=$ROOT_VOL_ID"
+echo "DATA_VOL_ID=$DATA_VOL_ID"
+
+REPO_URL="github.com/<your-org>/mow-backend"
+
+aws ec2 create-tags \
+  --resources "$ROOT_VOL_ID" \
+  --tags \
+    Key=mow:project,Value=mow \
+    Key=mow:component,Value=backend \
+    Key=mow:owner,Value=james \
+    Key=mow:managed-by,Value=manual \
+    Key=mow:cost-center,Value=ops-aws-ec2 \
+    Key=mow:repo,Value="$REPO_URL" \
+    Key=mow:environment,Value="$ENV" \
+    Key=Name,Value="mow-backend-ec2-${ENV}-root" \
+  --region "$REGION" \
+  --profile "$PROFILE"
+
+aws ec2 create-tags \
+  --resources "$DATA_VOL_ID" \
+  --tags \
+    Key=mow:project,Value=mow \
+    Key=mow:component,Value=backend \
+    Key=mow:owner,Value=james \
+    Key=mow:managed-by,Value=manual \
+    Key=mow:cost-center,Value=ops-aws-ec2 \
+    Key=mow:repo,Value="$REPO_URL" \
+    Key=mow:environment,Value="$ENV" \
+    Key=Name,Value="mow-backend-ec2-${ENV}-postgres-data" \
+  --region "$REGION" \
+  --profile "$PROFILE"
+```
+
+Tag each (env-aware, cost-center + repo included).
+
+---
+
+## Associate Elastic IP
 
 ```bash
 aws ec2 associate-address \
-  --instance-id <instance-id> \
-  --allocation-id <alloc-id> \
-  --profile admin-cli-sso
+  --instance-id "$INSTANCE_ID" \
+  --allocation-id "$ALLOC" \
+  --profile "$PROFILE"
 ```
-
-
-If you need the public IP or other info for an Elastic IP you can call this:
-
-
-```bash
-aws ec2 describe-addresses --region us-east-1 --profile admin-cli-sso
-``` 
-
-
-or by tag
-
-
-```bash
-aws ec2 describe-addresses \
-  --filters "Name=tag:Name,Values=mow-3-0-backend-ec2-stage-eip" \
-  --query 'Addresses[*].PublicIp' \
-  --output text \
-  --region us-east-1 \
-  --profile admin-cli-sso
-```
-
 
 ---
 
-## 11. Verify Connectivity
+# 14) Verify Connectivity
 
-* **SSH access:**
+### Verify the instances are running
 
+Stage environment
 
 ```bash
-ssh -i mow-3-0-backend-ec2-stage-key.pem ubuntu@<EIP>
+aws ec2 describe-instances \
+  --filters "Name=tag:mow:environment,Values=stage" \
+  --query "Reservations[].Instances[].{ID:InstanceId,State:State.Name,IP:PublicIpAddress,Name:Tags[?Key=='Name']|[0].Value}" \
+  --region "$REGION" \
+  --profile "$PROFILE" \
+  --output table
 ```
 
+Prod environment
 
-* **HTTPS access:**
-  Visit `https://<your-domain>` or `https://<EIP>` to verify that Caddy serves your app.
+```bash
+aws ec2 describe-instances \
+  --filters "Name=tag:mow:environment,Values=prod" \
+  --query "Reservations[].Instances[].{ID:InstanceId,State:State.Name,IP:PublicIpAddress,Name:Tags[?Key=='Name']|[0].Value}" \
+  --region "$REGION" \
+  --profile "$PROFILE" \
+  --output table
+```
+
+### SSH
+
+```bash
+ssh -i "${KEY_NAME}.pem" ubuntu@<EIP>
+```
+
+If host changed:
+
+```bash
+ssh-keygen -R <EIP>
+```
+
+### Logs on instance
+
+```bash
+sudo tail -n 200 /var/log/cloud-init-output.log
+journalctl -u docker -n 200
+docker compose logs -f
+```
+
+### SSM command logs (from your machine)
+
+```bash
+aws ssm list-commands --region "$REGION" --profile "$PROFILE"
+```
+
+```bash
+aws ssm list-command-invocations \
+  --details \
+  --query 'CommandInvocations[].[CommandId,InstanceId,Status,StatusDetails,CommandPlugins[0].Output]' \
+  --output table \
+  --region "$REGION" \
+  --profile "$PROFILE"
+```
 
 ---
 
-## 12. Confirm Role and Policy Access
+# 15) Sanity Tests + Troubleshooting
 
-Use the IAM policy simulator to confirm the instance role has access only to stage:
+- ✅ SSH access 
+- ✅ HTTPS request to domain or EIP 
+- ✅ SSM pull succeeded 
+- ✅ App + DB healthy
 
-First get your acccount id:
-
-
-```bash
-aws sts get-caller-identity --query Account --output text --profile admin-cli-sso    
-```
-
-
-then
-
+Check:
 
 ```bash
-aws iam simulate-principal-policy \
-  --policy-source-arn arn:aws:iam::<account-id>:role/mow-3-0-backend-ec2-stage-ssm-reader \
-  --action-names ssm:GetParameter \
-  --resource-arns arn:aws:ssm:us-east-1:<account-id>:parameter/mow_3_0/backend/django/stage/SECRET_KEY \
-  --profile admin-cli-sso
+docker ps
+docker compose logs -f
 ```
 
+Common issues:
 
-Result should show `Decision: allowed`.
+| Issue                | Fix                        |
+|----------------------|----------------------------|
+| SSH timeout          | Confirm SG + IP            |
+| Missing env          | Confirm SSM upload         |
+| HTTPS fails          | Confirm DNS + 80/443 open  |
+| Parameter denied     | Confirm env policy correct |
+| Container pull fails | Ensure images pushed       |
 
 ---
 
-## 13. Sanity Tests and Troubleshooting
 
-* **SSH Connection** – If it times out, confirm your IP hasn’t changed and matches your SG rule.
-* **Logs** – Check with `sudo journalctl -u cloud-init` and `docker compose logs -f`.
-* **Caddy/HTTPS** – Ensure ports 80 and 443 are open and DNS A records exist.
+# 16) Cleanup (Optional)
 
----
+After deployment, you *may* remove your local bootstrap bundle and delete the uploaded S3 artifacts used only during EC2 bootstrap.
 
-## 14. (Optional) Make It Resilient at Boot
-
-You can ensure Docker Compose starts automatically after reboot by creating a systemd service file:
-
-`/etc/systemd/system/mow.service`
-
-
-```ini
-[Unit]
-Description=Mow Backend Compose Stack
-After=network.target docker.service
-Requires=docker.service
-
-[Service]
-WorkingDirectory=/opt/app
-ExecStart=/usr/bin/docker compose -f docker-compose.base.yml -f docker-compose.prod.yml up -d
-ExecStop=/usr/bin/docker compose -f docker-compose.base.yml -f docker-compose.prod.yml down
-Restart=always
-User=ubuntu
-
-[Install]
-WantedBy=multi-user.target
-```
-
-
-Then enable it:
-
-
-```bash
-sudo systemctl enable mow.service
-sudo systemctl start mow.service
-```
-
+> ✅ Safe to remove — these artifacts are only needed during instance provisioning.  
+> ✅ Bucket itself may remain; cost is negligible unless storing many bundles.
 
 ---
 
-## 15. (Optional) Using Session Manager
-
-For environments without SSH or key pairs, you can connect via SSM Session Manager:
-
+## Remove Local Bootstrap Bundle
 
 ```bash
-aws ssm start-session --target <instance-id> --profile admin-cli-sso
-```
+rm -f bootstrap-bundle.zip
+````
 
+---
 
-This works automatically if the SSM agent and IAM permissions are configured correctly.
-
-You will need to attach Session Manager access to the role you created earlier: `mow-ec2-ssm-reader`
-
+## Delete Bootstrap Artifacts in S3
 
 ```bash
-aws iam attach-role-policy \
-  --role-name mow-3-0-backend-ec2-stage-ssm-reader \
-  --policy-arn arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore \
-  --profile admin-cli-sso
+# Delete ONLY the environment bootstrap artifacts
+aws s3 rm \
+  "s3://${BUCKET}/${PROJECT_PATH}/" \
+  --recursive \
+  --region "$REGION" \
+  --profile "$PROFILE"
 ```
 
+> This keeps the bucket itself but removes the uploaded bundle(s) under:
+> `s3://mow-bootstrap-artifacts-us-east-1/mow/backend/<env>/`
 
-* **SSM Access** – If you see access denied, verify the policy is correct.
+---
+
+## (Optional) Remove Bucket Entirely
+
+> ⚠️ Only do this if no other envs are using the same bucket.
+
+```bash
+aws s3 rb \
+  "s3://${BUCKET}" \
+  --force \
+  --region "$REGION" \
+  --profile "$PROFILE"
+```
+
+The `--force` flag deletes all remaining objects before bucket removal.
+
+---
+

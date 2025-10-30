@@ -92,10 +92,8 @@
             if (hostname === 'localhost' || hostname.endsWith('.localhost')) {
                 return `${protocol}//${subdomain}.localhost`;
             } else {
-                // Extract base domain (mydomain.com from www.mydomain.com or mydomain.com)
-                const parts = hostname.split('.');
-                const baseDomain = parts.length > 2 ? parts.slice(-2).join('.') : hostname;
-                return `${protocol}//${subdomain}.${baseDomain}`;
+                // For non-localhost, use the current hostname as the base domain
+                return `${protocol}//${subdomain}.${hostname}`;
             }
         }
 

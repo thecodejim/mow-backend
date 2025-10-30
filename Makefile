@@ -1,3 +1,4 @@
+# Todo: remove this if not used
 # Load .env file if it exists
 ifneq (,$(wildcard .env))
   include .env
@@ -472,6 +473,659 @@ tree: ## Generate a file tree to $(TREE_OUT), e.g. make tree TREE_OUT=$HOME/Down
 
 context: ## Usage: make ctx <set_name>
 	@./context.sh $(filter-out $@,$(MAKECMDGOALS))
+
+# aws
+
+.PHONY: aws-help \
+        aws-sso-login aws-whoami aws-regions aws-s3-ls aws-orgs-accounts \
+        aws-inventory aws-analysis aws-cleanup-dryrun aws-cleanup-apply \
+        aws-get-organizations-summary aws-get-all-tagged-resources aws-get-ec2-instances aws-get-ec2-keypairs \
+        aws-get-ec2-network-details aws-get-vpc-inventory aws-get-s3-buckets \
+        aws-get-rds-inventory aws-get-ebs-volumes aws-get-ebs-snapshots \
+        aws-get-owned-amis aws-get-cloudformation-stacks aws-get-elb-inventory \
+        aws-get-autoscaling aws-get-lambda-inventory aws-get-cloudwatch-logs \
+        aws-get-ecr-repos aws-get-security-groups aws-get-eips \
+        aws-get-iam-global aws-get-iam-roles-and-policies \
+        aws-get-unattached-ebs aws-get-unused-sgs aws-get-unassociated-eips aws-vpc-blockers \
+        aws-delete-ec2-instance aws-delete-unattached-ebs aws-delete-old-snapshots \
+        aws-deregister-old-amis aws-release-unassociated-eips aws-delete-detached-igws \
+        aws-delete-unused-sgs aws-retention-or-delete-log-groups aws-vpc-teardown aws-bootstrap-bundle \
+        aws-delete-s3-bucket aws-ssm-seed-from-env aws-ssm-to-env aws-ssm-put-param aws-ssm-put-secure-param \
+        aws-ssm-delete-param aws-ssm-delete-by-path aws-ssm-list-param-keys aws-tag-ssm-resources-by-id \
+        aws-ec2-tag-by-id aws-tag-by-arn aws-ecr-build-push
+
+AWS_SCRIPTS_DIR ?= ./aws/scripts
+
+# Defaults – override at call-site: e.g. `make aws-whoami AWS_PROFILE=myprof`
+AWS_PROFILE ?= admin-cli-sso
+AWS_REGION  ?= us-east-1
+DRY_RUN     ?= 1          # destructive commands only act when DRY_RUN=0
+DAYS        ?= 90         # snapshot/AMI age thresholds where applicable
+
+# Common args (useful for fallbacks)
+define __AWS_BASE
+	--profile $(AWS_PROFILE)
+endef
+define __AWS_REGIONAL
+	--region $(AWS_REGION) $(__AWS_BASE)
+endef
+
+aws-help: ## Show AWS commands
+	@echo 'Usage: make [command]'; echo; echo 'Available AWS commands:'
+	@grep -hE '^aws[-a-z0-9_]*:.*?## .*$$' $(MAKEFILE_LIST) \
+	| awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-34s\033[0m %s\n", $$1, $$2}'
+
+# Setup / Basics
+
+aws-sso-login: ## Start an SSO session for $(AWS_PROFILE)
+	aws sso login $(__AWS_BASE)
+
+aws-whoami: ## Show caller identity (confirms SSO session/profile)
+	aws sts get-caller-identity $(__AWS_BASE)
+
+aws-regions: ## List all commercial AWS regions (one per line)
+	aws ec2 describe-regions --all-regions --query "Regions[].RegionName" --output text $(__AWS_BASE) | tr '\t' '\n' | sort
+
+aws-orgs-accounts: ## List org accounts (requires Organizations perms)
+	aws organizations list-accounts $(__AWS_BASE)
+
+# Inventory (script or CLI fallback)
+
+aws-get-organizations-summary: ## Organizations summary
+	@if [ -x "$(AWS_SCRIPTS_DIR)/get-organizations-summary.sh" ]; then \
+		"$(AWS_SCRIPTS_DIR)/get-organizations-summary.sh" --profile $(AWS_PROFILE); \
+	else \
+		echo "script not found"; \
+	fi
+
+aws-get-all-tagged-resources: ## All tagged resources across regions
+	@if [ -x "$(AWS_SCRIPTS_DIR)/get-all-tagged-resources.sh" ]; then \
+		"$(AWS_SCRIPTS_DIR)/get-all-tagged-resources.sh" --profile $(AWS_PROFILE); \
+	else \
+		echo "script not found"; \
+	fi
+
+aws-get-ec2-instances: ## EC2 instances (all regions; override with REGION="us-east-1 us-west-2" or REGIONS=...)
+	@if [ -x "$(AWS_SCRIPTS_DIR)/get-ec2-instances.sh" ]; then \
+		REGIONS_ARG=$${REGIONS:-$$REGION}; \
+		if [ -n "$$REGIONS_ARG" ]; then \
+			echo "→ Using region override: $$REGIONS_ARG"; \
+			"$(AWS_SCRIPTS_DIR)/get-ec2-instances.sh" --profile "$(AWS_PROFILE)" --regions "$$REGIONS_ARG"; \
+		else \
+			echo "→ No region override; discovering regions via EC2"; \
+			"$(AWS_SCRIPTS_DIR)/get-ec2-instances.sh" --profile "$(AWS_PROFILE)"; \
+		fi; \
+	else \
+		echo "script not found"; \
+	fi
+
+aws-get-ec2-keypairs: ## List EC2 SSH KeyPairs (CONTAINS=... NAME=... RAW=1)
+	@if [ -z "$(AWS_REGION)" ]; then echo "Provide AWS_REGION=<region>"; exit 2; fi
+	@if [ -x "$(AWS_SCRIPTS_DIR)/get-ec2-keypairs.sh" ]; then \
+		"$(AWS_SCRIPTS_DIR)/get-ec2-keypairs.sh" \
+			$(if $(AWS_PROFILE),--profile $(AWS_PROFILE)) \
+			--region $(AWS_REGION) \
+			$(if $(NAME),--name $(NAME)) \
+			$(if $(CONTAINS),--contains $(CONTAINS)) \
+			$(if $(RAW),--raw); \
+	else \
+		echo "script not found"; \
+	fi
+
+aws-get-ec2-network-details: ## VPCs/Subnets/RouteTables/IGWs/SGs/NACLs (override with REGION="us-east-1" or REGIONS="us-east-1 us-west-2")
+	@if [ -x "$(AWS_SCRIPTS_DIR)/get-ec2-network-details.sh" ]; then \
+		REGIONS_ARG=$${REGIONS:-$$REGION}; \
+		if [ -n "$$REGIONS_ARG" ]; then \
+			echo "→ Using region override: $$REGIONS_ARG"; \
+			"$(AWS_SCRIPTS_DIR)/get-ec2-network-details.sh" --profile "$(AWS_PROFILE)" --regions "$$REGIONS_ARG"; \
+		else \
+			echo "→ No region override; discovering regions via EC2"; \
+			"$(AWS_SCRIPTS_DIR)/get-ec2-network-details.sh" --profile "$(AWS_PROFILE)"; \
+		fi; \
+	else \
+		echo "script not found"; \
+	fi
+
+aws-get-vpc-inventory: ## VPC inventory per region (override with REGION="us-east-1" or REGIONS="us-east-1 us-west-2")
+	@if [ -x "$(AWS_SCRIPTS_DIR)/get-vpc-inventory.sh" ]; then \
+		REGIONS_ARG=$${REGIONS:-$$REGION}; \
+		if [ -n "$$REGIONS_ARG" ]; then \
+			echo "→ Using region override: $$REGIONS_ARG"; \
+			"$(AWS_SCRIPTS_DIR)/get-vpc-inventory.sh" --profile "$(AWS_PROFILE)" --regions "$$REGIONS_ARG"; \
+		else \
+			echo "→ No region override; discovering regions via EC2"; \
+			"$(AWS_SCRIPTS_DIR)/get-vpc-inventory.sh" --profile "$(AWS_PROFILE)"; \
+		fi; \
+	else \
+		echo "script not found"; \
+	fi
+
+aws-get-s3-buckets: ## S3 buckets and regions
+	@if [ -x "$(AWS_SCRIPTS_DIR)/get-s3-buckets.sh" ]; then \
+		"$(AWS_SCRIPTS_DIR)/get-s3-buckets.sh" --profile $(AWS_PROFILE); \
+	else \
+		echo "script not found"; \
+	fi
+
+aws-get-rds-inventory: ## RDS DBs & snapshots
+	@if [ -x "$(AWS_SCRIPTS_DIR)/get-rds-inventory.sh" ]; then \
+		"$(AWS_SCRIPTS_DIR)/get-rds-inventory.sh" --profile $(AWS_PROFILE); \
+	else \
+		echo "script not found"; \
+	fi
+
+aws-get-ebs-volumes: ## EBS volumes (attached/orphaned) per region (override with REGION="us-east-1" or REGIONS="us-east-1 us-west-2")
+	@if [ -x "$(AWS_SCRIPTS_DIR)/get-ebs-volumes-all.sh" ]; then \
+		REGIONS_ARG=$${REGIONS:-$$REGION}; \
+		if [ -n "$$REGIONS_ARG" ]; then \
+			echo "→ Using region override: $$REGIONS_ARG"; \
+			"$(AWS_SCRIPTS_DIR)/get-ebs-volumes-all.sh" --profile "$(AWS_PROFILE)" --regions "$$REGIONS_ARG"; \
+		else \
+			echo "→ No region override; discovering regions via EC2"; \
+			"$(AWS_SCRIPTS_DIR)/get-ebs-volumes-all.sh" --profile "$(AWS_PROFILE)"; \
+		fi; \
+	else \
+		echo "script not found"; \
+	fi
+
+aws-get-ebs-snapshots: ## EBS snapshots (owned) per region (override with REGION="us-east-1" or REGIONS="us-east-1 us-west-2")
+	@if [ -x "$(AWS_SCRIPTS_DIR)/get-ebs-snapshots.sh" ]; then \
+		REGIONS_ARG=$${REGIONS:-$$REGION}; \
+		if [ -n "$$REGIONS_ARG" ]; then \
+			echo "→ Using region override: $$REGIONS_ARG"; \
+			"$(AWS_SCRIPTS_DIR)/get-ebs-snapshots.sh" --profile "$(AWS_PROFILE)" --regions "$$REGIONS_ARG"; \
+		else \
+			echo "→ No region override; discovering regions via EC2"; \
+			"$(AWS_SCRIPTS_DIR)/get-ebs-snapshots.sh" --profile "$(AWS_PROFILE)"; \
+		fi; \
+	else \
+		echo "script not found"; \
+	fi
+
+aws-get-owned-amis: ## Owned AMIs
+	@if [ -x "$(AWS_SCRIPTS_DIR)/get-owned-amis.sh" ]; then \
+		"$(AWS_SCRIPTS_DIR)/get-owned-amis.sh" --profile $(AWS_PROFILE); \
+	else \
+		echo "script not found"; \
+	fi
+
+aws-get-cloudformation-stacks: ## CloudFormation stacks (all)
+	@if [ -x "$(AWS_SCRIPTS_DIR)/get-cloudformation-stacks.sh" ]; then \
+		"$(AWS_SCRIPTS_DIR)/get-cloudformation-stacks.sh" --profile $(AWS_PROFILE); \
+	else \
+		echo "script not found"; \
+	fi
+
+aws-get-elb-inventory: ## ELB/ALB/NLB inventory
+	@if [ -x "$(AWS_SCRIPTS_DIR)/get-elb-inventory.sh" ]; then \
+		"$(AWS_SCRIPTS_DIR)/get-elb-inventory.sh" --profile $(AWS_PROFILE); \
+	else \
+		echo "script not found"; \
+	fi
+
+aws-get-autoscaling: ## ASGs, Launch Configs/Templates
+	@if [ -x "$(AWS_SCRIPTS_DIR)/get-autoscaling.sh" ]; then \
+		"$(AWS_SCRIPTS_DIR)/get-autoscaling.sh" --profile $(AWS_PROFILE); \
+	else \
+		echo "script not found"; \
+	fi
+
+aws-get-lambda-inventory: ## Lambda functions
+	@if [ -x "$(AWS_SCRIPTS_DIR)/get-lambda-inventory.sh" ]; then \
+		"$(AWS_SCRIPTS_DIR)/get-lambda-inventory.sh" --profile $(AWS_PROFILE); \
+	else \
+		echo "script not found"; \
+	fi
+
+aws-get-cloudwatch-logs: ## CloudWatch Log Groups + retention per region (override with REGION="us-east-1" or REGIONS="us-east-1 us-west-2")
+	@if [ -x "$(AWS_SCRIPTS_DIR)/get-cloudwatch-logs.sh" ]; then \
+		REGIONS_ARG=$${REGIONS:-$$REGION}; \
+		if [ -n "$$REGIONS_ARG" ]; then \
+			echo "→ Using region override: $$REGIONS_ARG"; \
+			"$(AWS_SCRIPTS_DIR)/get-cloudwatch-logs.sh" --profile "$(AWS_PROFILE)" --regions "$$REGIONS_ARG"; \
+		else \
+			echo "→ No region override; discovering regions via EC2"; \
+			"$(AWS_SCRIPTS_DIR)/get-cloudwatch-logs.sh" --profile "$(AWS_PROFILE)"; \
+		fi; \
+	else \
+		echo "script not found"; \
+	fi
+
+aws-get-ecr-repos: ## ECR repositories + images per region (override with REGION="us-east-1" or REGIONS="us-east-1 us-west-2")
+	@if [ -x "$(AWS_SCRIPTS_DIR)/get-ecr-repos.sh" ]; then \
+		REGIONS_ARG=$${REGIONS:-$$REGION}; \
+		if [ -n "$$REGIONS_ARG" ]; then \
+			echo "→ Using region override: $$REGIONS_ARG"; \
+			"$(AWS_SCRIPTS_DIR)/get-ecr-repos.sh" --profile "$(AWS_PROFILE)" --regions "$$REGIONS_ARG"; \
+		else \
+			echo "→ No region override; discovering regions via EC2"; \
+			"$(AWS_SCRIPTS_DIR)/get-ecr-repos.sh" --profile "$(AWS_PROFILE)"; \
+		fi; \
+	else \
+		echo "script not found"; \
+	fi
+
+aws-get-security-groups: ## Security groups per region (override with REGION="us-east-1" or REGIONS="us-east-1 us-west-2")
+	@if [ -x "$(AWS_SCRIPTS_DIR)/get-all-security-groups.sh" ]; then \
+		REGIONS_ARG=$${REGIONS:-$$REGION}; \
+		if [ -n "$$REGIONS_ARG" ]; then \
+			echo "→ Using region override: $$REGIONS_ARG"; \
+			"$(AWS_SCRIPTS_DIR)/get-all-security-groups.sh" --profile "$(AWS_PROFILE)" --regions "$$REGIONS_ARG"; \
+		else \
+			echo "→ No region override; discovering regions via EC2"; \
+			"$(AWS_SCRIPTS_DIR)/get-all-security-groups.sh" --profile "$(AWS_PROFILE)"; \
+		fi; \
+	else \
+		echo "script not found"; \
+	fi
+
+aws-get-eips: ## Elastic IPs per region (override with REGION="us-east-1" or REGIONS="us-east-1 us-west-2")
+	@if [ -x "$(AWS_SCRIPTS_DIR)/get-all-eips.sh" ]; then \
+		REGIONS_ARG=$${REGIONS:-$$REGION}; \
+		if [ -n "$$REGIONS_ARG" ]; then \
+			echo "→ Using region override: $$REGIONS_ARG"; \
+			"$(AWS_SCRIPTS_DIR)/get-all-eips.sh" --profile "$(AWS_PROFILE)" --regions "$$REGIONS_ARG"; \
+		else \
+			echo "→ No region override; discovering regions via EC2"; \
+			"$(AWS_SCRIPTS_DIR)/get-all-eips.sh" --profile "$(AWS_PROFILE)"; \
+		fi; \
+	else \
+		echo "script not found"; \
+	fi
+
+aws-get-iam-global: ## IAM global inventory (SAML providers, MFA)
+	@if [ -x "$(AWS_SCRIPTS_DIR)/get-iam-global.sh" ]; then \
+		"$(AWS_SCRIPTS_DIR)/get-iam-global.sh" --profile $(AWS_PROFILE); \
+	else \
+		echo "script not found"; \
+	fi
+
+aws-get-iam-roles-and-policies: ## IAM roles + policies (enriched where possible)
+	@if [ -x "$(AWS_SCRIPTS_DIR)/get-iam-roles-and-policies.sh" ]; then \
+		"$(AWS_SCRIPTS_DIR)/get-iam-roles-and-policies.sh" --profile $(AWS_PROFILE) --include-all; \
+	else \
+		echo "script not found"; \
+	fi
+
+# Convenience batch targets
+aws-inventory: ## Run a common inventory sweep (all regions)
+	@$(MAKE) aws-get-all-tagged-resources
+	@$(MAKE) aws-get-ec2-instances
+	@$(MAKE) aws-get-ec2-network-details
+	@$(MAKE) aws-get-ebs-volumes
+	@$(MAKE) aws-get-s3-buckets
+	@$(MAKE) aws-get-rds-inventory
+	@$(MAKE) aws-get-elb-inventory
+
+# Analysis / Reporting
+
+aws-get-unattached-ebs: ## Find detached EBS volumes (safe to delete) per region (override with REGION="us-east-1" or REGIONS="us-east-1 us-west-2")
+	@if [ -x "$(AWS_SCRIPTS_DIR)/get-unattached-ebs.sh" ]; then \
+		REGIONS_ARG=$${REGIONS:-$$REGION}; \
+		if [ -n "$$REGIONS_ARG" ]; then \
+			echo "→ Using region override: $$REGIONS_ARG"; \
+			"$(AWS_SCRIPTS_DIR)/get-unattached-ebs.sh" --profile "$(AWS_PROFILE)" --regions "$$REGIONS_ARG"; \
+		else \
+			echo "→ No region override; discovering regions via EC2"; \
+			"$(AWS_SCRIPTS_DIR)/get-unattached-ebs.sh" --profile "$(AWS_PROFILE)"; \
+		fi; \
+	else \
+		echo "script not found"; \
+	fi
+
+aws-get-unused-sgs: ## Find unused Security Groups
+	@if [ -x "$(AWS_SCRIPTS_DIR)/get-unused-security-groups.sh" ]; then \
+		"$(AWS_SCRIPTS_DIR)/get-unused-security-groups.sh" $(AWS_PROFILE); \
+	else \
+		echo "script not found"; \
+	fi
+
+aws-get-unassociated-eips: ## List unassociated Elastic IPs per region (override with REGION="us-east-1" or REGIONS="us-east-1 us-west-2")
+	@if [ -x "$(AWS_SCRIPTS_DIR)/get-unassociated-eips.sh" ]; then \
+		REGIONS_ARG=$${REGIONS:-$$REGION}; \
+		if [ -n "$$REGIONS_ARG" ]; then \
+			echo "→ Using region override: $$REGIONS_ARG"; \
+			"$(AWS_SCRIPTS_DIR)/get-unassociated-eips.sh" --profile "$(AWS_PROFILE)" --regions "$$REGIONS_ARG"; \
+		else \
+			echo "→ No region override; discovering regions via EC2"; \
+			"$(AWS_SCRIPTS_DIR)/get-unassociated-eips.sh" --profile "$(AWS_PROFILE)"; \
+		fi; \
+	else \
+		echo "script not found"; \
+	fi
+
+aws-vpc-blockers: ## Show blockers/dependencies for VPC (needs VPC=<vpc-...>)
+	@if [ -z "$(VPC)" ]; then echo "Provide VPC=<vpc-id>"; exit 2; fi
+	@if [ -x "$(AWS_SCRIPTS_DIR)/vpc-blockers.sh" ]; then \
+		"$(AWS_SCRIPTS_DIR)/vpc-blockers.sh" --profile $(AWS_PROFILE) --region $(AWS_REGION) --vpc $(VPC); \
+	else \
+		echo "script not found"; \
+	fi
+
+aws-analysis: ## Run common analysis checks
+	@$(MAKE) aws-get-unattached-ebs
+	@$(MAKE) aws-get-unused-sgs
+	@$(MAKE) aws-get-unassociated-eips
+
+# Cleanup / Deletion (DRY_RUN by default)
+
+aws-delete-ec2-instance: ## Delete EC2 instance (INSTANCE=<i-...>)
+	@if [ -z "$(INSTANCE)" ]; then echo "Provide INSTANCE=<i-...>"; exit 2; fi
+	@if [ -x "$(AWS_SCRIPTS_DIR)/delete-ec2-instance.sh" ]; then \
+		DRY_RUN=$(DRY_RUN) "$(AWS_SCRIPTS_DIR)/delete-ec2-instance.sh" --profile $(AWS_PROFILE) --region $(AWS_REGION) $(INSTANCE); \
+	else \
+		echo "script not found"; \
+	fi
+
+aws-ec2-delete-keypair: ## Delete an EC2 SSH KeyPair by name (NAME=<key-name>) [PRINT_INFO=1]
+	@if [ -z "$(AWS_REGION)" ]; then echo "Provide AWS_REGION=<region>"; exit 2; fi
+	@if [ -z "$(NAME)" ]; then echo "Provide NAME=<key-name>"; exit 2; fi
+	@if [ -x "$(AWS_SCRIPTS_DIR)/delete-ec2-keypair.sh" ]; then \
+		DRY_RUN=$(DRY_RUN) "$(AWS_SCRIPTS_DIR)/delete-ec2-keypair.sh" \
+			$(if $(AWS_PROFILE),--profile $(AWS_PROFILE)) \
+			--region $(AWS_REGION) \
+			--name "$(NAME)" \
+			$(if $(PRINT_INFO),--print-info $(PRINT_INFO)); \
+	else \
+		echo "script not found"; \
+	fi
+
+aws-delete-unattached-ebs: ## Delete unattached EBS volumes
+	@if [ -x "$(AWS_SCRIPTS_DIR)/delete-unattached-ebs.sh" ]; then \
+		DRY_RUN=$(DRY_RUN) "$(AWS_SCRIPTS_DIR)/delete-unattached-ebs.sh" --profile $(AWS_PROFILE) --regions $(AWS_REGION); \
+	else \
+		echo "script not found"; \
+	fi
+
+aws-delete-old-snapshots: ## Delete snapshots older than DAYS (default $(DAYS))
+	@if [ -x "$(AWS_SCRIPTS_DIR)/delete-old-snapshots.sh" ]; then \
+		DRY_RUN=$(DRY_RUN) "$(AWS_SCRIPTS_DIR)/delete-old-snapshots.sh" --profile $(AWS_PROFILE) --regions $(AWS_REGION) --days $(DAYS); \
+	else \
+		echo "script not found"; \
+	fi
+
+aws-deregister-old-amis: ## Deregister AMIs older than DAYS (default $(DAYS))
+	@if [ -x "$(AWS_SCRIPTS_DIR)/deregister-old-amis.sh" ]; then \
+		DRY_RUN=$(DRY_RUN) "$(AWS_SCRIPTS_DIR)/deregister-old-amis.sh" --profile $(AWS_PROFILE) --regions $(AWS_REGION) --days $(DAYS); \
+	else \
+		echo "script not found"; \
+	fi
+
+aws-release-unassociated-eips: ## Release unassociated EIPs
+	@if [ -x "$(AWS_SCRIPTS_DIR)/release-unassociated-eips.sh" ]; then \
+		DRY_RUN=$(DRY_RUN) "$(AWS_SCRIPTS_DIR)/release-unassociated-eips.sh" --profile $(AWS_PROFILE) --regions $(AWS_REGION); \
+	else \
+		echo "script not found"; \
+	fi
+
+aws-delete-detached-igws: ## Delete detached Internet Gateways
+	@if [ -x "$(AWS_SCRIPTS_DIR)/delete-detached-igws.sh" ]; then \
+		DRY_RUN=$(DRY_RUN) "$(AWS_SCRIPTS_DIR)/delete-detached-igws.sh" --profile $(AWS_PROFILE) --regions $(AWS_REGION); \
+	else \
+		echo "script not found"; \
+	fi
+
+aws-delete-unused-sgs: ## Delete unused Security Groups
+	@if [ -x "$(AWS_SCRIPTS_DIR)/delete-unused-sgs.sh" ]; then \
+		DRY_RUN=$(DRY_RUN) "$(AWS_SCRIPTS_DIR)/delete-unused-sgs.sh" --profile $(AWS_PROFILE) --regions $(AWS_REGION); \
+	else \
+		echo "script not found"; \
+	fi
+
+DELETE_EMPTY ?= 0
+
+aws-retention-or-delete-log-groups: ## Review/cleanup Log Groups (retention default $(DAYS)) (set DELETE_EMPTY=1 to delete empty log groups)
+	@if [ -x "$(AWS_SCRIPTS_DIR)/retention-or-delete-log-groups.sh" ]; then \
+		DRY_RUN=$(DRY_RUN) DELETE_EMPTY=$(DELETE_EMPTY) "$(AWS_SCRIPTS_DIR)/retention-or-delete-log-groups.sh" \
+			--profile $(AWS_PROFILE) \
+			--regions $(AWS_REGION) \
+			--days $(DAYS); \
+	else \
+		echo "script not found"; \
+	fi
+
+aws-vpc-teardown: ## Tear down a VPC (VPC=<vpc-...>) (respects DRY_RUN; ALLOW_DEFAULT=1 to allow default VPC)
+	@if [ -z "$(VPC)" ]; then echo "Provide VPC=<vpc-id>"; exit 2; fi
+	@if [ -x "$(AWS_SCRIPTS_DIR)/vpc-teardown.sh" ]; then \
+		DRY_RUN=$(DRY_RUN) ALLOW_DEFAULT=$(ALLOW_DEFAULT) "$(AWS_SCRIPTS_DIR)/vpc-teardown.sh" \
+			--profile $(AWS_PROFILE) \
+			--region $(AWS_REGION) \
+			--vpc-id $(VPC); \
+	else \
+		echo "script not found"; \
+	fi
+
+# S3
+
+aws-bootstrap-bundle: ## Create bootstrap-bundle.zip containing docker-compose + ssm-to-env script
+	@echo "📦 Building bootstrap-bundle.zip ..."
+	@if [ ! -f docker-compose.base.yml ]; then echo "❌ Missing docker-compose.base.yml"; exit 2; fi
+	@if [ ! -f docker-compose.prod.yml ]; then echo "❌ Missing docker-compose.prod.yml"; exit 2; fi
+	@if [ ! -f docker-compose.deploy.yml ]; then echo "❌ Missing docker-compose.deploy.yml"; exit 2; fi
+	@if [ ! -f aws/scripts/ssm-to-env.sh ]; then echo "❌ Missing aws/scripts/ssm-to-env.sh"; exit 2; fi
+	zip -j bootstrap-bundle.zip \
+		docker-compose.base.yml \
+		docker-compose.prod.yml \
+		docker-compose.deploy.yml \
+		aws/scripts/ssm-to-env.sh
+	@echo "✅ bootstrap-bundle.zip created!"
+
+aws-delete-s3-bucket: ## Delete an S3 bucket (BUCKET=<bucket-name>) (respects DRY_RUN)
+	@if [ -z "$(BUCKET)" ]; then echo "Provide BUCKET=<bucket-name>"; exit 2; fi
+	@if [ -x "$(AWS_SCRIPTS_DIR)/delete-s3-bucket.sh" ]; then \
+		DRY_RUN=$(DRY_RUN) "$(AWS_SCRIPTS_DIR)/delete-s3-bucket.sh" \
+			--profile $(AWS_PROFILE) \
+			--region $(AWS_REGION) \
+			--bucket $(BUCKET); \
+	else \
+		echo "script not found"; \
+	fi
+
+# ECR
+
+aws-ecr-delete-images: ## Delete ECR images in a repo (REPO=<name>) [DAYS=N]
+	@if [ -z "$(REPO)" ]; then echo "Provide REPO=<repo-name>"; exit 2; fi
+	@if [ -x "$(AWS_SCRIPTS_DIR)/delete-ecr-images.sh" ]; then \
+		DRY_RUN=$(DRY_RUN) "$(AWS_SCRIPTS_DIR)/delete-ecr-images.sh" \
+			--profile $(AWS_PROFILE) \
+			--regions "$(AWS_REGION)" \
+			--repository "$(REPO)" \
+			--days "$(DAYS)"; \
+	else \
+		echo "script not found"; \
+	fi
+
+aws-ecr-prune-untagged: ## Delete UNTAGGED images across all repos (optional: AWS_REGION="r1 r2")
+	@if [ -x "$(AWS_SCRIPTS_DIR)/ecr-prune-untagged.sh" ]; then \
+		DRY_RUN=$(DRY_RUN) "$(AWS_SCRIPTS_DIR)/ecr-prune-untagged.sh" \
+			--profile $(AWS_PROFILE) \
+			--regions "$(AWS_REGION)"; \
+	else echo "script not found"; fi
+
+aws-ecr-delete-repo: ## Delete an ECR repository (REPO=<name>) (FORCE_IMAGES=1 to delete even if not empty)
+	@if [ -z "$(REPO)" ]; then echo "Provide REPO=<repo-name>"; exit 2; fi
+	@if [ -x "$(AWS_SCRIPTS_DIR)/delete-ecr-repo.sh" ]; then \
+		DRY_RUN=$(DRY_RUN) "$(AWS_SCRIPTS_DIR)/delete-ecr-repo.sh" \
+			--profile $(AWS_PROFILE) \
+			--region $(AWS_REGION) \
+			--repository "$(REPO)" \
+			--force-images "$(FORCE_IMAGES)"; \
+	else echo "script not found"; fi
+
+# SSM Parameter Store
+
+aws-ssm-seed-from-env: ## Seed SSM from .env (PROJECT=<name> ENVIRONMENT=<env> ENV_FILE=<path> [SERVICE=<svc>] [KMS_KEY_ID=<id>] [PRINT_KEYS=1] [EXTRA_TAG_FILES="a.json b.json"])
+	@if [ -z "$(AWS_REGION)" ]; then echo "Provide AWS_REGION=<region>"; exit 2; fi
+	@if [ -z "$(PROJECT)" ]; then echo "Provide PROJECT=<project>"; exit 2; fi
+	@if [ -z "$(ENVIRONMENT)" ]; then echo "Provide ENVIRONMENT=<env>"; exit 2; fi
+	@if [ -z "$(ENV_FILE)" ]; then echo "Provide ENV_FILE=<path-to-.env>"; exit 2; fi
+	@if [ -x "$(AWS_SCRIPTS_DIR)/ssm-seed-from-env.sh" ]; then \
+		DRY_RUN=$(DRY_RUN) "$(AWS_SCRIPTS_DIR)/ssm-seed-from-env.sh" \
+			--profile $(AWS_PROFILE) \
+			--region $(AWS_REGION) \
+			--project "$(PROJECT)" \
+			--environment "$(ENVIRONMENT)" \
+			--env-file "$(ENV_FILE)" \
+			$(if $(KMS_KEY_ID),--kms-key-id $(KMS_KEY_ID)) \
+			$(if $(SERVICE),--service-filter $(SERVICE)) \
+			$(if $(PRINT_KEYS),--print-keys $(PRINT_KEYS)) \
+			$(foreach f,$(EXTRA_TAG_FILES), --extra-tag-file $(f)); \
+	else \
+		echo "script not found"; \
+	fi
+
+aws-ssm-to-env: ## Export SSM to .env file (PROJECT=<name> ENVIRONMENT=<env> OUT_FILE=<path> [SERVICE=<svc>] [NO_DECRYPT=1])
+	@if [ -z "$(AWS_REGION)" ]; then echo "Provide AWS_REGION=<region>"; exit 2; fi
+	@if [ -z "$(PROJECT)" ]; then echo "Provide PROJECT=<project>"; exit 2; fi
+	@if [ -z "$(ENVIRONMENT)" ]; then echo "Provide ENVIRONMENT=<env>"; exit 2; fi
+	@if [ -z "$(OUT_FILE)" ]; then echo "Provide OUT_FILE=<path-to-write>"; exit 2; fi
+	@if [ -x "$(AWS_SCRIPTS_DIR)/ssm-to-env.sh" ]; then \
+		"$(AWS_SCRIPTS_DIR)/ssm-to-env.sh" \
+			$(if $(AWS_PROFILE),--profile $(AWS_PROFILE)) \
+			--region $(AWS_REGION) \
+			--project "$(PROJECT)" \
+			--environment "$(ENVIRONMENT)" \
+			--out-file "$(OUT_FILE)" \
+			$(if $(SERVICE),--service-filter $(SERVICE)) \
+			$(if $(NO_DECRYPT),--no-decrypt); \
+	else \
+		echo "script not found"; \
+	fi
+
+aws-ssm-put-param: ## Put plaintext param (NAME=<path> or KEY=<path>, VALUE=<val>, [OVERWRITE=0|1])
+	@if [ -z "$(AWS_REGION)" ]; then echo "Provide AWS_REGION=<region>"; exit 2; fi
+	@if [ -z "$(NAME)$(KEY)" ]; then echo "Provide NAME=<ssm-path> or KEY=<ssm-path>"; exit 2; fi
+	@if [ -z "$(VALUE)" ]; then echo "Provide VALUE=<value>"; exit 2; fi
+	@if [ -x "$(AWS_SCRIPTS_DIR)/ssm-put-param.sh" ]; then \
+		PARAM_NAME=$${NAME:-$$KEY}; \
+		DRY_RUN=$(DRY_RUN) "$(AWS_SCRIPTS_DIR)/ssm-put-param.sh" \
+			$(if $(AWS_PROFILE),--profile $(AWS_PROFILE)) \
+			--region $(AWS_REGION) \
+			--name "$$PARAM_NAME" \
+			--value "$(VALUE)" \
+			$(if $(OVERWRITE),--overwrite $(OVERWRITE)); \
+	else \
+		echo "script not found"; \
+	fi
+
+aws-ssm-put-secure-param: ## Put SecureString param (NAME=<path> or KEY=<path>, VALUE=<val>, [KEY_ID=<kms>], [OVERWRITE=0|1])
+	@if [ -z "$(AWS_REGION)" ]; then echo "Provide AWS_REGION=<region>"; exit 2; fi
+	@if [ -z "$(NAME)$(KEY)" ]; then echo "Provide NAME=<ssm-path> or KEY=<ssm-path>"; exit 2; fi
+	@if [ -z "$(VALUE)" ]; then echo "Provide VALUE=<value>"; exit 2; fi
+	@if [ -x "$(AWS_SCRIPTS_DIR)/ssm-put-secure-param.sh" ]; then \
+		PARAM_NAME=$${NAME:-$$KEY}; \
+		DRY_RUN=$(DRY_RUN) "$(AWS_SCRIPTS_DIR)/ssm-put-secure-param.sh" \
+			$(if $(AWS_PROFILE),--profile $(AWS_PROFILE)) \
+			--region $(AWS_REGION) \
+			--name "$$PARAM_NAME" \
+			--value "$(VALUE)" \
+			$(if $(KEY_ID),--key-id $(KEY_ID)) \
+			$(if $(OVERWRITE),--overwrite $(OVERWRITE)); \
+	else \
+		echo "script not found"; \
+	fi
+
+aws-ssm-delete-param: ## Delete a single param (NAME=/path or KEY=/path) [PRINT_TAGS=1]
+	@if [ -z "$(AWS_REGION)" ]; then echo "Provide AWS_REGION=<region>"; exit 2; fi
+	@if [ -z "$(NAME)$(KEY)" ]; then echo "Provide NAME=/path/to/param (or KEY=/path/to/param)"; exit 2; fi
+	@if [ -x "$(AWS_SCRIPTS_DIR)/ssm-delete-param.sh" ]; then \
+		PARAM_NAME=$${NAME:-$$KEY}; \
+		DRY_RUN=$(DRY_RUN) "$(AWS_SCRIPTS_DIR)/ssm-delete-param.sh" \
+			$(if $(AWS_PROFILE),--profile $(AWS_PROFILE)) \
+			--region $(AWS_REGION) \
+			--name "$$PARAM_NAME" \
+			$(if $(PRINT_TAGS),--print-tags $(PRINT_TAGS)); \
+	else \
+		echo "script not found"; \
+	fi
+
+aws-ssm-delete-by-path: ## Delete SSM parameters by SSM_PATH= (CAREFUL)
+	@if [ -z "$(SSM_PATH)" ]; then echo "❌ Provide SSM_PATH=<ssm-prefix>"; exit 2; fi
+	@if [ -x "$(AWS_SCRIPTS_DIR)/ssm-delete-by-path.sh" ]; then \
+		"$(AWS_SCRIPTS_DIR)/ssm-delete-by-path.sh" \
+			--profile $(AWS_PROFILE) \
+			--region $(AWS_REGION) \
+			--path "$(SSM_PATH)" \
+			--dry-run $(DRY_RUN); \
+	else \
+		echo "script not found"; \
+	fi
+
+aws-ssm-list-param-keys: ## List SSM parameter keys (PREFIX=<path> CONTAINS=<substr> LIMIT=<N> RAW=1)
+	@if [ -z "$(AWS_REGION)" ]; then echo "Provide AWS_REGION=<region>"; exit 2; fi
+	@if [ -x "$(AWS_SCRIPTS_DIR)/ssm-list-param-keys.sh" ]; then \
+		"$(AWS_SCRIPTS_DIR)/ssm-list-param-keys.sh" \
+			$(if $(AWS_PROFILE),--profile $(AWS_PROFILE)) \
+			--region $(AWS_REGION) \
+			$(if $(PREFIX),--prefix "$(PREFIX)") \
+			$(if $(CONTAINS),--contains "$(CONTAINS)") \
+			$(if $(LIMIT),--limit $(LIMIT)) \
+			$(if $(RAW),--raw $(RAW)); \
+	else \
+		echo "script not found"; \
+	fi
+
+# tags
+
+aws-tag-ssm-by-id: ## Tag SSM resources (IDS="/path1 /path2") (TAG_FILES="a.json b.json") [NAME_TAG=...] [RESOURCE_TYPE=Parameter] [PRINT_KEYS=1]
+	@if [ -z "$(AWS_REGION)" ]; then echo "Provide AWS_REGION=<region>"; exit 2; fi
+	@if [ -z "$(TAG_FILES)" ]; then echo "Provide TAG_FILES=\"aws/tags/....json [more.json]\""; exit 2; fi
+	@if [ -z "$(IDS)$(KEY)" ]; then echo "Provide IDS=\"/param/one /param/two\" or KEY=\"/param/name\""; exit 2; fi
+	@if [ -x "$(AWS_SCRIPTS_DIR)/tag-ssm-resources-by-id.sh" ]; then \
+		DRY_RUN=$(DRY_RUN) "$(AWS_SCRIPTS_DIR)/tag-ssm-resources-by-id.sh" \
+			$(if $(AWS_PROFILE),--profile $(AWS_PROFILE)) \
+			--region $(AWS_REGION) \
+			$(if $(RESOURCE_TYPE),--resource-type $(RESOURCE_TYPE)) \
+			$(if $(NAME_TAG),--name-tag "$(NAME_TAG)") \
+			$(if $(PRINT_KEYS),--print-keys $(PRINT_KEYS)) \
+			$(foreach f,$(TAG_FILES), -f $(f)) \
+			-- $(if $(IDS),$(IDS),$(KEY)); \
+	else \
+		echo "script not found"; \
+	fi
+
+# TODO: test
+aws-ec2-tag-by-id: ## Tag EC2 resources (IDS="i-abc i-def") (TAG_FILES="a.json b.json") [NAME_TAG=...] [PRINT_KEYS=1]
+	@if [ -z "$(AWS_REGION)" ]; then echo "Provide AWS_REGION=<region>"; exit 2; fi
+	@if [ -z "$(TAG_FILES)" ]; then echo "Provide TAG_FILES=\"...json [more.json]\""; exit 2; fi
+	@if [ -z "$(IDS)" ]; then echo "Provide IDS=\"i-123 i-456\""; exit 2; fi
+	@DRY_RUN=$(DRY_RUN) "$(AWS_SCRIPTS_DIR)/tag-ec2-resources-by-id.sh" \
+		$(if $(AWS_PROFILE),--profile $(AWS_PROFILE)) \
+		--region $(AWS_REGION) \
+		$(if $(NAME_TAG),--name-tag "$(NAME_TAG)") \
+		$(if $(PRINT_KEYS),--print-keys $(PRINT_KEYS)) \
+		$(foreach f,$(TAG_FILES), -f $(f)) \
+		-- $(IDS)
+
+# TODO: test
+aws-tag-by-arn: ## Tag AWS resources by ARN (ARNS="arn1 arn2") (TAG_FILES="a.json b.json") [NAME_TAG=...] [PRINT_KEYS=1]
+	@if [ -z "$(AWS_REGION)" ]; then echo "Provide AWS_REGION=<region>"; exit 2; fi
+	@if [ -z "$(TAG_FILES)" ]; then echo "Provide TAG_FILES=\"aws/tags/....json [more.json]\""; exit 2; fi
+	@if [ -z "$(ARNS)$(ARN)" ]; then echo "Provide ARNS=\"arn:aws:... arn:aws:...\" or ARN=\"arn:aws:...\""; exit 2; fi
+	@if [ -x "$(AWS_SCRIPTS_DIR)/tag-resources-by-arn.sh" ]; then \
+		ARN_LIST=$${ARNS:-$$ARN}; \
+		DRY_RUN=$(DRY_RUN) "$(AWS_SCRIPTS_DIR)/tag-resources-by-arn.sh" \
+			$(if $(AWS_PROFILE),--profile $(AWS_PROFILE)) \
+			--region $(AWS_REGION) \
+			$(if $(NAME_TAG),--name-tag "$(NAME_TAG)") \
+			$(if $(PRINT_KEYS),--print-keys $(PRINT_KEYS)) \
+			$(foreach f,$(TAG_FILES), -f $(f)) \
+			-- $$ARN_LIST; \
+	else \
+		echo "script not found"; \
+	fi
+
+# ECR / Images
+
+# TODO: test
+# Usage: make aws-ecr-build-push ECR_REPO=<acct>.dkr.ecr.<region>.amazonaws.com/myrepo IMAGE=django TAG=abc123
+aws-ecr-build-push: ## Build & push an image to ECR (uses script if present)
+	@if [ -x "$(AWS_SCRIPTS_DIR)/build-and-push-ecr.sh" ]; then \
+		ECR_REPO="$(ECR_REPO)" IMAGE="$(IMAGE)" TAG="$(TAG)" AWS_PROFILE="$(AWS_PROFILE)" AWS_REGION="$(AWS_REGION)" \
+		"$(AWS_SCRIPTS_DIR)/build-and-push-ecr.sh"; \
+	else \
+		echo "script not found"; \
+	fi
 
 # prevent "No rule to make target" errors for the extra args
 %:

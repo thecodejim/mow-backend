@@ -23,7 +23,7 @@ All custom tags start with `mow:` to avoid conflicts with AWS system tags.
 
 | Key               | Example Value                     | Purpose                            |
 |-------------------|-----------------------------------|------------------------------------|
-| `mow:project`     | `mow-3-0`                         | Identifies the overall project     |
+| `mow:project`     | `mow`                             | Identifies the overall project     |
 | `mow:component`   | `backend`, `ios`                  | Component/application area         |
 | `mow:service`     | `django`, `postgres`              | Sub-service (optional)             |
 | `mow:environment` | `dev`, `stage`, `prod`            | Deployment environment             |
@@ -32,21 +32,21 @@ All custom tags start with `mow:` to avoid conflicts with AWS system tags.
 | `mow:cost-center` | `ops-aws-ec2`, `ops-aws-s3`       | Cost tracking label                |
 | `mow:repo`        | `github.com/your-org/mow-backend` | Source repository                  |
 | `mow:git-sha`     | `a1b2c3d`                         | Short commit SHA at deploy time    |
-| `mow:version`     | `backend@2025.10.0`               | Version or container tag           |
-| `Name`            | `mow-3-0-backend-django-dev`      | Human-readable name in AWS Console |
+| `mow:version`     | `backend@1.0.0`                   | Version or container tag           |
+| `Name`            | `mow-backend-django-dev`          | Human-readable name in AWS Console |
 
 ### Example tag set for an EC2 instance
 
 | Key               | Value                             |
 |-------------------|-----------------------------------|
-| `Name`            | `mow-3-0-backend-prod`            |
-| `mow:project`     | `mow-3-0`                         |
+| `Name`            | `mow-backend-prod`                |
+| `mow:project`     | `mow`                             |
 | `mow:environment` | `prod`                            |
 | `mow:owner`       | `james`                           |
 | `mow:managed-by`  | `manual`                          |
 | `mow:repo`        | `github.com/your-org/mow-backend` |
 | `mow:git-sha`     | `a1b2c3d`                         |
-| `mow:version`     | `backend@2025.10.0`               |
+| `mow:version`     | `backend@1.0.0`                   |
 
 ---
 
@@ -107,7 +107,7 @@ aws/
 
 ```json
 [
-  {"Key":"mow:project","Value":"mow-3-0"},
+  {"Key":"mow:project","Value":"mow"},
   {"Key":"mow:component","Value":"backend"},
   {"Key":"mow:owner","Value":"james"},
   {"Key":"mow:managed-by","Value":"manual"},
@@ -138,22 +138,24 @@ aws/
 
 ## Tagging Script (EC2 by ID)
 
-**Script path:** `aws/scripts/ec2-apply-tags.sh`
+**Script path:** `aws/scripts/tag-ec2-resources-by-id.sh`
+**Purpose:** Apply standardized, layered tags to EC2-family resources (instances, volumes, SGs, subnets, route tables, ENIs, etc.) by **resource ID**.
 
-**Purpose:** Apply standardized + layered tags to EC2-family resources (instances, volumes, SGs, subnets, route tables, ENIs, etc.) using **resource IDs**.
+> ✅ If `--profile` is omitted and `AWS_PROFILE` is set, that profile will be used.
+> ✅ `DRY_RUN=1` (default) previews; set `DRY_RUN=0` to apply.
 
 ### How it works
 
 1. Start with an empty tag list.
-2. For each `-f <file>` in order: merge into the list. **Later files override earlier files** by `Key`.
+2. For each `-f <file>` (in order), merge into the list. **Later files override earlier** by `Key` (last write wins).
 3. Inject dynamic tags (always last):
 
-   * `mow:git-sha` from `GIT_SHA` (or `unknown`)
-   * `mow:version` from `APP_VERSION` (or `unknown`)
-   * `mow:managed-by` = `cicd` if running in CI; else `manual`
-   * `mow:tagged-at` = UTC timestamp
-   * Optional `Name` if `--name` is given
-4. Apply explicit overrides at the very end via **`--tag '<JSON object>'`** (repeatable, last write wins), where the JSON is:
+   * `mow:git-sha` ← `$GIT_SHA` (or `unknown`)
+   * `mow:version` ← `$APP_VERSION` (or `unknown`)
+   * `mow:managed-by` ← `cicd` if in CI; else `manual`
+   * `mow:tagged-at` ← UTC timestamp
+   * Optional `Name` via `--name-tag "<value>"`
+4. Apply explicit overrides last via **`--tag '<JSON object>'`** (repeatable), where JSON is:
 
    * `{"Key":"<key>","Value":"<value>"}`
    * Example: `--tag '{"Key":"mow:owner","Value":"platform-team"}'`
@@ -163,58 +165,60 @@ aws/
 
 ```bash
 export GIT_SHA=$(git rev-parse --short HEAD)
-export APP_VERSION="backend@2025.10.0"
+export APP_VERSION="backend@1.0.0"
 
-# Dry run (default) – preview what WOULD be applied:
-./aws/scripts/ec2-apply-tags.sh admin-cli-sso us-east-1 \
+# Dry run (default) – preview exactly what WOULD be applied
+./aws/scripts/tag-ec2-resources-by-id.sh \
+  --region us-east-1 \
   -f aws/tags/backend/base.json \
   -f aws/tags/backend/django.json \
   -f aws/tags/backend/stage.json \
-  --name "mow-django-stage-web-1" \
+  --name-tag "mow-django-stage-web-1" \
   --tag '{"Key":"mow:owner","Value":"platform-team"}' \
-  --print-keys \
+  --print-keys 1 \
   -- i-0123abc vol-0456def
 ```
 
-Output style mirrors our cleanup scripts:
+**Output highlights:**
 
-* Announces **DRY_RUN=1 (default)** and prints the **resolved final tag set** (pretty JSON).
-* If `--print-keys` is set, prints a concise, **numbered list of keys**.
-* Clearly states **“DRY RUN — would apply …”**.
+* Announces **DRY_RUN=1** and prints the **resolved final tag set** (pretty JSON).
+* With `--print-keys 1`, prints a concise, **numbered list of keys**.
+* Shows a clear **“DRY RUN — would execute …”** command preview.
 
 To actually apply tags:
 
 ```bash
-DRY_RUN=0 ./aws/scripts/ec2-apply-tags.sh admin-cli-sso us-east-1 \
+DRY_RUN=0 ./aws/scripts/tag-ec2-resources-by-id.sh \
+  --region us-east-1 \
   -f aws/tags/backend/base.json \
   -f aws/tags/backend/django.json \
   -f aws/tags/backend/prod.json \
-  --name "mow-django-prod-web-1" \
+  --name-tag "mow-django-prod-web-1" \
   --tag '{"Key":"mow:owner","Value":"platform-team"}' \
-  --print-keys \
+  --print-keys 1 \
   -- i-0abc123 i-0def456
 ```
 
 With `DRY_RUN=0`:
 
-* After a successful apply, if `--print-keys` was provided, it prints **“Applied tag keys”** for confirmation.
+* After success, if `--print-keys 1` is set, it prints **“Applied tag keys”** for confirmation.
 
 ### Options
 
-* `-f <file>`: JSON array of `{"Key","Value"}`; repeatable; **order matters**.
-* `--name <NAME>`: sets the `Name` tag.
-* `--tag '<JSON object>'`: add/override one tag; repeatable; **applied last**.
+* `-f <file>` — JSON **array** of `{"Key","Value"}` (repeatable; **order matters**)
+* `--name-tag <NAME>` — sets/overrides the `Name` tag
+* `--tag '<JSON object>'` — inline single-tag override; repeatable; **applied last**
 
-  * Must be an object like `{"Key":"...","Value":"..."}` (quote appropriately for your shell; single quotes are recommended).
-* `--print-keys`: print a concise list of keys.
-
-  * With dry run: **“DRY RUN — would apply the following tag keys”**
-  * With apply: **“Applied tag keys”**
+  * Must be like `{"Key":"...","Value":"..."}` (use single quotes in shells)
+* `--print-keys 1` — print a concise list of keys (works in dry run and apply)
+* `--region <region>` — AWS region (required)
+* `--profile <name>` — AWS CLI profile (optional; defaults to `$AWS_PROFILE` if set)
 
 ### Notes
 
-* The script warns if the final tag count exceeds ~50 (AWS per-resource limit).
-* Resource IDs go **last** (after `--`) so long ID lists don’t collide with options.
+* Warns if the final tag count exceeds ~50 (AWS per-resource limit).
+* Resource IDs go **after `--`** so long ID lists don’t collide with options.
+* Uses array-based CLI invocation (no `eval`) and a portable timestamp via `date -u -Iseconds`.
 
 ---
 
@@ -227,172 +231,332 @@ export GIT_SHA="${GITHUB_SHA::7}"
 export APP_VERSION="backend@${GITHUB_RUN_NUMBER}"
 
 # Preview during a plan step:
-./aws/scripts/ec2-apply-tags.sh admin-cli-sso us-east-1 \
+./aws/scripts/tag-ec2-resources-by-id.sh \
+  --region us-east-1 \
   -f aws/tags/backend/base.json \
   -f aws/tags/backend/django.json \
   -f aws/tags/backend/prod.json \
-  --name "mow-django-prod-web-${GITHUB_RUN_NUMBER}" \
+  --name-tag "mow-django-prod-web-${GITHUB_RUN_NUMBER}" \
   --tag '{"Key":"mow:owner","Value":"platform-team"}' \
-  --print-keys \
+  --print-keys 1 \
   -- i-0123abc
 
 # Then apply in a deploy step:
-DRY_RUN=0 ./aws/scripts/ec2-apply-tags.sh admin-cli-sso us-east-1 \
+DRY_RUN=0 ./aws/scripts/tag-ec2-resources-by-id.sh \
+  --region us-east-1 \
   -f aws/tags/backend/base.json \
   -f aws/tags/backend/django.json \
   -f aws/tags/backend/prod.json \
-  --name "mow-django-prod-web-${GITHUB_RUN_NUMBER}" \
+  --name-tag "mow-django-prod-web-${GITHUB_RUN_NUMBER}" \
   --tag '{"Key":"mow:owner","Value":"platform-team"}' \
-  --print-keys \
+  --print-keys 1 \
   -- i-0123abc
 ```
 
-Benefits:
+**Benefits**
 
-* Each run **explicitly documents** the files used (`-f … -f …`).
-* Overrides are obvious in logs (`--tag '<JSON object>'`).
-* Keys are printed for auditability when `--print-keys` is set.
+* Each run **documents** the tag layers used (`-f … -f …`).
+* Inline overrides are obvious in logs (`--tag …`).
+* Keys are printed for auditability when `--print-keys 1` is set.
 
 ---
 
-## Tagging Script (SSM by name/ID)
+# Tagging Script — SSM by name/ID
 
-**Purpose:** Apply standardized **layered tags** to AWS Systems Manager (SSM) resources using the native SSM API (`add-tags-to-resource`). Use this for **Parameter Store** names (and other SSM resource types) when you have the resource **name/ID**, not an ARN.
+**Script path:**
+`aws/scripts/tag-ssm-resources-by-id.sh`
 
-**Script path:** `aws/scripts/ssm-apply-tags.sh`
+**Purpose:**
+Apply standardized, layered AWS tags to **SSM resources** (typically Parameter Store keys) by **name/ID** using native SSM API calls (`add-tags-to-resource`).
 
-#### How it works (layering model)
+Use this when you have the **parameter name** (e.g. `/path/to/param`) rather than an ARN.
 
-1. Start from an empty tag **array** `[]`.
-2. For each `-f <file>` in order, merge the JSON **array** of `{Key,Value}` objects into the list. **Later files override earlier** entries by `Key` (“last write wins”).
-3. Inject dynamic tags (always last):
+> ✅ If `--profile` is omitted and `AWS_PROFILE` is already set, that profile will be used automatically.
+> ✅ `DRY_RUN=1` (default) — previews without applying.
 
-   * `mow:git-sha` from `GIT_SHA` (or `unknown`)
-   * `mow:version` from `APP_VERSION` (or `unknown`)
-   * `mow:managed-by` = `cicd` if running in CI; else `manual`
-   * `mow:tagged-at` = UTC timestamp
-   * Optional `Name` via `--name`
-4. Apply explicit overrides at the very end via **`--tag '<JSON object>'`** (repeatable), where the JSON is `{"Key":"<key>","Value":"<value>"}`.
-5. Call `aws ssm add-tags-to-resource` for each target.
+---
 
-> Default `--resource-type` is **`Parameter`**. For Parameter Store, pass the parameter **name** (e.g., `/path/to/param`) after `--`.
+## Layering Model (docker-compose style)
 
-#### Usage
+1. Starts from an empty tag array: `[]`
+2. For each `-f <file>` in order:
 
-Dry run (default — previews exactly what **would** be applied):
+   * Merge JSON array of `{Key,Value}` objects
+   * **Later files override earlier ones (last write wins)**
+3. Dynamic tags appended last (override previous):
+
+   * `mow:git-sha` ← `$GIT_SHA` or `"unknown"`
+   * `mow:version` ← `$APP_VERSION` or `"unknown"`
+   * `mow:managed-by` ← `"cicd"` if running in CI; else `"manual"`
+   * `mow:tagged-at` ← UTC timestamp
+   * Optional `Name` via `--name-tag "<value>"`
+4. Inline overrides via `--tag '{"Key":"k","Value":"v"}'` (repeatable)
+5. Applies tags to each resource via:
+
+   ```
+   aws ssm add-tags-to-resource ...
+   ```
+
+> Default `--resource-type` = **`Parameter`**
+> For Parameter Store, `resource-id` = full parameter name (e.g. `/mow/backend/...`).
+
+---
+
+## Usage
+
+### Dry run (default)
+
+This previews the combined tag set and what would be applied — but does **not** change anything.
 
 ```bash
 export GIT_SHA=$(git rev-parse --short HEAD)
-export APP_VERSION="backend@2025.10.0"
+export APP_VERSION="backend@1.0.0"
 
-./aws/scripts/ssm-apply-tags.sh admin-cli-sso us-east-1 \
+./aws/scripts/tag-ssm-resources-by-id.sh \
+  --region us-east-1 \
   -f aws/tags/backend/base.json \
   -f aws/tags/backend/postgres.json \
   -f aws/tags/backend/stage.json \
-  --name "mow-3-0-backend-postgres-stage" \
+  --name-tag "mow-backend-postgres-stage" \
   --print-keys \
-  -- /mow_3_0/backend/postgres/stage/POSTGRES_DB
+  -- \
+  /mow/backend/postgres/stage/POSTGRES_DB
 ```
 
-Apply for real:
+---
+
+### Apply for real
 
 ```bash
-DRY_RUN=0 ./aws/scripts/ssm-apply-tags.sh admin-cli-sso us-east-1 \
+DRY_RUN=0 ./aws/scripts/tag-ssm-resources-by-id.sh \
+  --region us-east-1 \
   -f aws/tags/backend/base.json \
   -f aws/tags/backend/postgres.json \
   -f aws/tags/backend/prod.json \
-  --name "mow-3-0-backend-postgres-prod" \
+  --name-tag "mow-backend-postgres-prod" \
   --print-keys \
-  -- /mow_3_0/backend/postgres/prod/POSTGRES_DB
+  -- \
+  /mow/backend/postgres/prod/POSTGRES_DB
 ```
 
-#### Options
+---
 
-* `-f <file>`: JSON **array** of `{"Key":"...","Value":"..."}`; repeatable; **order matters**.
-* `--name <NAME>`: sets the `Name` tag.
-* `--tag '<JSON object>'`: add/override a single tag; repeatable; applied **last**.
+## Syntax
 
-  * Must be an object like `{"Key":"...","Value":"..."}` (single-quote for shell safety).
-* `--resource-type <TYPE>`: SSM resource type (default `Parameter`).
-* `--print-keys`: prints a concise list of keys (DRY RUN says “would apply”; real apply says “Applied tag keys”).
-* `DRY_RUN` env var: `1` (default) previews; `0` applies.
+```bash
+aws/scripts/tag-ssm-resources-by-id.sh \
+  [--profile <aws-profile>] \
+  --region <region> \
+  -f <tags.json> [-f <more.json> ...] \
+  [--name-tag <NAME>] \
+  [--tag '{"Key":"k","Value":"v"}' ...] \
+  [--resource-type <TYPE>] \
+  [--print-keys] \
+  -- \
+  <resource-id> [more-ids...]
+```
 
-#### Notes
+---
 
-* Warns if > ~50 tags (AWS per-resource limit).
-* Resource names/IDs go **last** (after `--`) so long lists don’t collide with options.
+## Options
+
+| Flag                     | Description                                                     |
+| ------------------------ | --------------------------------------------------------------- |
+| `--profile <name>`       | AWS profile (default: `$AWS_PROFILE` if set)                    |
+| `--region <region>`      | AWS region                                                      |
+| `-f <file>`              | JSON array of `{Key,Value}` — repeatable; order matters         |
+| `--name-tag <value>`     | Add / override `Name` tag                                       |
+| `--tag '{...}'`          | Inline single `{Key,Value}` override — repeatable; applied last |
+| `--resource-type <TYPE>` | SSM resource type — default `Parameter`                         |
+| `--print-keys`           | Show tag keys after merge (dry-run → “would apply”)             |
+| `DRY_RUN=0`              | Apply changes — default `DRY_RUN=1`                             |
+
+> `--tag` JSON **must** look like:
+> `{"Key":"my-key","Value":"some-value"}`
+> (We recommend quoting with single quotes for shell safety.)
+
+---
+
+## Notes
+
+* Warns if more than ~50 tags (AWS limit).
+* For Parameter Store, `resource-id` is the full name (starts with `/`).
+* Resource name arguments appear **after `--`** to avoid conflict with flags.
+* Multi-resource tagging is supported:
+
+  ```bash
+  -- /name/one /name/two /name/three
+  ```
+
+---
+
+## Example: Multiple Resources
+
+```bash
+DRY_RUN=0 ./aws/scripts/tag-ssm-resources-by-id.sh \
+  --region us-east-1 \
+  -f aws/tags/base.json \
+  -f aws/tags/stage.json \
+  --name-tag "my-service" \
+  -- \
+  /my/app/key1 \
+  /my/app/key2 \
+  /my/app/key3
+```
+
+---
+
+## Tag Resolution Order
+
+> **Last write wins**
+> This supports “base → service → environment → inline” style layering.
+
+Order:
+
+1. `-f base.json`
+2. `-f service.json`
+3. `-f env.json`
+4. dynamic tags (`mow:*` + optional `Name`)
+5. inline `--tag` overrides
+
+---
+
+## Required Permissions
+
+Your AWS identity must permit:
+
+| Action                        |
+| ----------------------------- |
+| `ssm:AddTagsToResource`       |
+| `ssm:ListTagsForResource`     |
+| (usually) `ssm:GetParameters` |
+
+---
+
+## When to Use
+
+✅ Backfilling tags after migrating to Parameter Store
+✅ Standardizing tags across multiple environments
+✅ Tagging multiple keys at once
+✅ Enforcing Name + mow:* tags
+
 
 ---
 
 ## Tagging Script (by ARN)
 
-**Purpose:** Apply standardized **layered tags** to arbitrary AWS resources by **ARN** using the Resource Groups Tagging API. Use this when tagging non-EC2 resources (S3, RDS, Lambda, IAM, SSM, etc.) or EC2 resources by ARN instead of ID.
-
 **Script path:** `aws/scripts/tag-resources-by-arn.sh`
+**Purpose:** Apply standardized, layered tags to arbitrary AWS resources by **ARN** via the **Resource Groups Tagging API**.
+Use this for tagging **S3, RDS, Lambda, IAM, SSM parameters, EC2-by-ARN**, and other resources.
 
-#### How it works (layering model)
+> ✅ If `--profile` is omitted and `AWS_PROFILE` is set, that profile is used.
+> ✅ `DRY_RUN=1` (default) previews; set `DRY_RUN=0` to apply.
 
-1. Start from an empty tag **map** `{}` (internal representation).
-2. For each `-f <file>` in order, **normalize the file to a map and merge** it. **Later files override earlier keys** (“last write wins”).
+---
 
-   * Each `-f` file may be **either**:
+### How it works (layering model)
 
-     * a JSON **array** of `{Key,Value}` objects (preferred; reuse the same files as EC2/SSM), **or**
-     * a JSON **map/object** of `"Key":"Value"` pairs.
+1. Start from an empty internal tag **map** `{}`.
+2. For each `-f <file>` (in order), normalize and merge into the map.
+   **Later files override earlier keys** (last write wins).
+
+   Each `-f` file may be:
+
+   * A JSON **array** of objects `{"Key","Value"}` (preferred; shares files w/ EC2 + SSM), or
+   * A JSON **map/object** of `"Key":"Value"` pairs
+
+   Both formats are auto-converted into a map internally.
 3. Inject dynamic tags (always last):
 
-   * `mow:git-sha`, `mow:version`, `mow:managed-by`, `mow:tagged-at`, and optional `Name`.
-4. Apply explicit overrides at the very end via **`--tag '<JSON object>'`** (repeatable), where the JSON is:
+   * `mow:git-sha` ← `$GIT_SHA` (or `unknown`)
+   * `mow:version` ← `$APP_VERSION` (or `unknown`)
+   * `mow:managed-by` ← `cicd` in CI; else `manual`
+   * `mow:tagged-at` ← UTC timestamp
+   * Optional `Name` if `--name-tag` is given
+4. Apply inline overrides via **`--tag '<JSON object>'`** (repeatable), where JSON is:
 
-   * `{"Key":"<key>","Value":"<value>"}`
-5. Call `aws resourcegroupstaggingapi tag-resources` with the merged **map**.
+   ```
+   {"Key":"<key>","Value":"<value>"}
+   ```
 
-#### Usage
+   Inline tags override everything before them (last write wins).
+5. Execute:
 
-Dry run (default — previews exactly what **would** be applied):
+   ```
+   aws resourcegroupstaggingapi tag-resources \
+     --resource-arn-list ... \
+     --tags <merged-map>
+   ```
+
+---
+
+### Usage
+
+Dry-run (default — previews add):
 
 ```bash
 export GIT_SHA=$(git rev-parse --short HEAD)
-export APP_VERSION="backend@2025.10.0"
+export APP_VERSION="backend@1.0.0"
 
-./aws/scripts/tag-resources-by-arn.sh admin-cli-sso us-east-1 \
+./aws/scripts/tag-resources-by-arn.sh \
+  --region us-east-1 \
   -f aws/tags/backend/base.json \
   -f aws/tags/backend/django.json \
   -f aws/tags/backend/stage.json \
-  --name "mow-django-stage-web-1" \
+  --name-tag "mow-django-stage-web-1" \
   --tag '{"Key":"mow:owner","Value":"platform-team"}' \
-  --print-keys \
-  -- arn:aws:s3:::my-bucket arn:aws:rds:us-east-1:123456789012:db:mydb
+  --print-keys 1 \
+  -- arn:aws:s3:::my-bucket \
+     arn:aws:rds:us-east-1:123456789012:db:mydb
 ```
 
 Apply for real:
 
 ```bash
-DRY_RUN=0 ./aws/scripts/tag-resources-by-arn.sh admin-cli-sso us-east-1 \
+DRY_RUN=0 ./aws/scripts/tag-resources-by-arn.sh \
+  --region us-east-1 \
   -f aws/tags/backend/base.json \
   -f aws/tags/backend/django.json \
   -f aws/tags/backend/prod.json \
-  --name "mow-django-prod-web-1" \
+  --name-tag "mow-django-prod-web-1" \
   --tag '{"Key":"mow:owner","Value":"platform-team"}' \
-  --print-keys \
+  --print-keys 1 \
   -- arn:aws:ec2:us-east-1:123456789012:instance/i-0abc123
 ```
 
-#### Options
+**Output highlights**
 
-* `-f <file>`: JSON **array** of `{Key,Value}` **or** JSON **map/object** of `"Key":"Value"` pairs; repeatable; **order matters** (later wins).
-* `--name <NAME>`: sets the `Name` tag.
-* `--tag '<JSON object>'`: add/override a single tag; repeatable; applied **last**.
+* Prints a merged **final tag map** (pretty JSON).
+* If `--print-keys 1` is specified:
 
-  * Must be an object like `{"Key":"...","Value":"..."}` (single-quote for shell safety).
-* `--print-keys`: prints a concise list of keys (DRY RUN says “would apply”; real apply says “Applied tag keys”).
-* `DRY_RUN` env var: `1` (default) previews; `0` applies.
+  * With DRY_RUN: prints **“DRY RUN — would apply…”** keys
+  * With apply: prints **“Applied tag keys”**
 
-#### Notes
+---
 
-* The script **auto-converts array files to a map internally** so you can keep a single set of `*.json` array files for all scripts.
-* Warns if > ~50 tags (AWS per-resource limit).
-* ARNs go **last** (after `--`) so long lists don’t collide with options.
+### Options
+
+| Flag                  | Description                                                                |
+| --------------------- | -------------------------------------------------------------------------- |
+| `-f <file>`           | JSON array of `{Key,Value}` **or** JSON map; repeatable; **order matters** |
+| `--name-tag <NAME>`   | Sets the `Name` tag                                                        |
+| `--tag '<JSON>'`      | Inline single-tag override; repeatable; applied last                       |
+| `--print-keys 1`      | Print concise key list                                                     |
+| `--region <region>`   | AWS region (required)                                                      |
+| `--profile <profile>` | AWS CLI profile (optional; defaults to `$AWS_PROFILE`)                     |
+
+> `--tag` objects must look like:
+> `{"Key":"...","Value":"..."}`
+> (Use single quotes to protect JSON from the shell.)
+
+---
+
+### Notes
+
+* Automatically normalizes tag files so you can reuse the same JSON array files everywhere.
+* Warns if final tag count > ~50 (AWS per-resource limit).
+* ARNs go **after `--`**, allowing long lists without clashing with options.
+* Uses array-based CLI invocation and UTC timestamp (`date -u -Iseconds`).
 
 ---
 

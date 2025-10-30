@@ -1,6 +1,6 @@
 # AWS EC2 Deploy from Github Actions
 
-This guide walks you through setting up **GitHub Actions** to build, push, and deploy Docker images for the **mow-3-0 backend (stage environment)** using **AWS ECR** and **AWS SSM RunCommand**.
+This guide walks you through setting up **GitHub Actions** to build, push, and deploy Docker images for the **mow backend (stage environment)** using **AWS ECR** and **AWS SSM RunCommand**.
 
 ---
 
@@ -43,7 +43,7 @@ ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text --profile
 
 ```bash
 PROJECT_TAGS=(
-  "Key=mow:project,Value=mow-3-0"
+  "Key=mow:project,Value=mow"
   "Key=mow:component,Value=backend"
   "Key=mow:environment,Value=${ENV}"
   "Key=mow:owner,Value=james"
@@ -56,7 +56,7 @@ REPOS=(django supercronic mkdocs caddy postgres otelcol prometheus loki tempo gr
 
 for repo in "${REPOS[@]}"; do
   aws ecr create-repository \
-    --repository-name "mow-3-0/backend/${ENV}/${repo}" \
+    --repository-name "mow/backend/${ENV}/${repo}" \
     --image-scanning-configuration scanOnPush=true \
     --image-tag-mutability MUTABLE \
     --region "$REGION" \
@@ -64,12 +64,12 @@ for repo in "${REPOS[@]}"; do
 
   TAGS=(
     "${PROJECT_TAGS[@]}"
-    "Key=Name,Value=mow-3-0-backend-ecr-${ENV}-${repo}"
+    "Key=Name,Value=mow-backend-ecr-${ENV}-${repo}"
     "Key=mow:service,Value=${repo}"
   )
 
   aws ecr tag-resource \
-    --resource-arn "arn:aws:ecr:${REGION}:${ACCOUNT_ID}:repository/mow-3-0/backend/${ENV}/${repo}" \
+    --resource-arn "arn:aws:ecr:${REGION}:${ACCOUNT_ID}:repository/mow/backend/${ENV}/${repo}" \
     --tags "${TAGS[@]}" \
     --region "$REGION" \
     --profile "$PROFILE"
@@ -144,7 +144,7 @@ Create the role:
 
 ```bash
 aws iam create-role \
-  --role-name mow-3-0-backend-deploy-stage-gha-deployer \
+  --role-name mow-backend-deploy-stage-gha-deployer \
   --assume-role-policy-document file:///tmp/gh-oidc-trust.json \
   --profile "$PROFILE"
 ```
@@ -216,7 +216,7 @@ Attach it:
 
 ```bash
 aws iam put-role-policy \
-  --role-name mow-3-0-backend-deploy-stage-gha-deployer \
+  --role-name mow-backend-deploy-stage-gha-deployer \
   --policy-name gha-ecr-ssm-deploy \
   --policy-document file:///tmp/gh-deploy-policy.json \
   --profile "$PROFILE"
@@ -242,7 +242,7 @@ These are AWS-managed policies — no custom JSON needed.
 Assuming your EC2 instance profile/role is named:
 
 ```
-mow-3-0-backend-ec2-stage-ssm-reader
+mow-backend-ec2-stage
 ```
 
 (this should have already been done in the manual deployment: [aws_ec2_manual_deploy](aws_ec2_manual_deploy.md)
@@ -252,7 +252,7 @@ Run the following commands:
 ```bash
 PROFILE=admin-cli-sso
 REGION=us-east-1
-INSTANCE_ROLE_NAME=mow-3-0-backend-ec2-stage-ssm-reader
+INSTANCE_ROLE_NAME=mow-backend-ec2-stage
 
 # Attach ECR read-only permissions
 aws iam attach-role-policy \
@@ -306,27 +306,27 @@ These tags allow the SSM Run Command in your GitHub workflow to automatically se
 ```yaml
 services:
   django:
-    image: ${ECR_URI}/mow-3-0/backend/stage/django:stage
+    image: ${ECR_URI}/mow/backend/stage/django:stage
   supercronic:
-    image: ${ECR_URI}/mow-3-0/backend/stage/supercronic:stage
+    image: ${ECR_URI}/mow/backend/stage/supercronic:stage
   mkdocs:
-    image: ${ECR_URI}/mow-3-0/backend/stage/mkdocs:stage
+    image: ${ECR_URI}/mow/backend/stage/mkdocs:stage
   caddy:
-    image: ${ECR_URI}/mow-3-0/backend/stage/caddy:stage
+    image: ${ECR_URI}/mow/backend/stage/caddy:stage
   postgres:
-    image: ${ECR_URI}/mow-3-0/backend/stage/postgres:stage
+    image: ${ECR_URI}/mow/backend/stage/postgres:stage
   otelcol:
-    image: ${ECR_URI}/mow-3-0/backend/stage/otelcol:stage
+    image: ${ECR_URI}/mow/backend/stage/otelcol:stage
   prometheus:
-    image: ${ECR_URI}/mow-3-0/backend/stage/prometheus:stage
+    image: ${ECR_URI}/mow/backend/stage/prometheus:stage
   loki:
-    image: ${ECR_URI}/mow-3-0/backend/stage/loki:stage
+    image: ${ECR_URI}/mow/backend/stage/loki:stage
   tempo:
-    image: ${ECR_URI}/mow-3-0/backend/stage/tempo:stage
+    image: ${ECR_URI}/mow/backend/stage/tempo:stage
   grafana:
-    image: ${ECR_URI}/mow-3-0/backend/stage/grafana:stage
+    image: ${ECR_URI}/mow/backend/stage/grafana:stage
   postgres-exporter:
-    image: ${ECR_URI}/mow-3-0/backend/stage/postgres-exporter:stage
+    image: ${ECR_URI}/mow/backend/stage/postgres-exporter:stage
 ```
 
 This keeps deploys “image-only” (no repo checkout on the box) while the **base** compose retains volumes/networks.
@@ -403,7 +403,7 @@ Since the workflow tags both `:SHA` and `:stage`, rollbacks are easy:
 
 ```bash
 aws ecr batch-get-image \
-  --repository-name mow-3-0/backend/stage/django \
+  --repository-name mow/backend/stage/django \
   --image-ids imageTag=<previous-sha> \
   --query 'images[0].imageId.imageDigest' --output text
 # then retag as stage using aws ecr put-image

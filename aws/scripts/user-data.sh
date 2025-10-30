@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# user-data.sh
-# Bootstrap an Ubuntu 24.04 (ARM64) EC2 for the mow-3-0 backend (stage).
+# Bootstrap an Ubuntu 24.04 (ARM64) EC2 for the mow backend ().
 # Safe to re-run (idempotent-ish). Exits on first error.
 
 set -euo pipefail
@@ -11,12 +10,12 @@ export PATH="/usr/local/bin:/usr/bin:/bin:/snap/bin:$PATH"
 # -----------------------
 # Config
 # -----------------------
-REGION="us-east-1"
-PROJECT="mow_3_0"
-ENVIRONMENT="stage"
+REGION="__REGION__"
+PROJECT="__PROJECT__"
+ENVIRONMENT="__ENVIRONMENT__"
 APP_DIR="/opt/app"
-S3_BUCKET="mow-bootstrap-artifacts-us-east-1"
-S3_KEY="mow-3-0/backend/stage/compose-bundle.zip"
+S3_BUCKET="__PROJECT__-bootstrap-artifacts-__REGION__"
+S3_KEY="__PROJECT__/backend/__ENVIRONMENT__/bootstrap-bundle.zip"
 
 # -----------------------
 # Basic OS setup
@@ -134,7 +133,7 @@ if [ ! -x "$APP_DIR/ssm-to-env.sh" ]; then
   echo "ERROR: Missing or non-executable $APP_DIR/ssm-to-env.sh" >&2
   exit 1
 fi
-sudo -u ubuntu "$APP_DIR/ssm-to-env.sh" - "$REGION" "$PROJECT" "$ENVIRONMENT" "$APP_DIR/.env"
+sudo -u ubuntu "$APP_DIR/ssm-to-env.sh" --region "$REGION" --project "$PROJECT" --environment "$ENVIRONMENT" --out-file "$APP_DIR/.env"
 
 # -----------------------
 # ECR login + compose (as ubuntu)
@@ -159,12 +158,12 @@ DC="docker compose \
   -f \"$APP_DIR/docker-compose.deploy.yml\""
 
 # run all compose commands as ubuntu *with* ECR_URI in env
-sudo -u ubuntu env ECR_URI="$ECR_URI" bash -lc "$DC pull"
-sudo -u ubuntu env ECR_URI="$ECR_URI" bash -lc "$DC up -d postgres"
-sudo -u ubuntu env ECR_URI="$ECR_URI" bash -lc "$DC run --rm django-migrate"
-sudo -u ubuntu env ECR_URI="$ECR_URI" bash -lc "$DC run --rm django-collectstatic"
-sudo -u ubuntu env ECR_URI="$ECR_URI" bash -lc "$DC run --rm django-bootstrap-admin"
-sudo -u ubuntu env ECR_URI="$ECR_URI" bash -lc "$DC up -d --force-recreate"
+sudo -u ubuntu env ECR_URI="$ECR_URI" PROJECT="$PROJECT" ENVIRONMENT="$ENVIRONMENT" bash -lc "$DC pull"
+sudo -u ubuntu env ECR_URI="$ECR_URI" PROJECT="$PROJECT" ENVIRONMENT="$ENVIRONMENT" bash -lc "$DC up -d postgres"
+sudo -u ubuntu env ECR_URI="$ECR_URI" PROJECT="$PROJECT" ENVIRONMENT="$ENVIRONMENT" bash -lc "$DC run --rm django-migrate"
+sudo -u ubuntu env ECR_URI="$ECR_URI" PROJECT="$PROJECT" ENVIRONMENT="$ENVIRONMENT" bash -lc "$DC run --rm django-collectstatic"
+sudo -u ubuntu env ECR_URI="$ECR_URI" PROJECT="$PROJECT" ENVIRONMENT="$ENVIRONMENT" bash -lc "$DC run --rm django-bootstrap-admin"
+sudo -u ubuntu env ECR_URI="$ECR_URI" PROJECT="$PROJECT" ENVIRONMENT="$ENVIRONMENT" bash -lc "$DC up -d --force-recreate"
 
 # -----------------------
 # Create systemd service for auto-restart and boot persistence
