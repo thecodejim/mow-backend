@@ -740,8 +740,9 @@ Key features:
 
 * Multi-arch build + tag
 * Tagged with `:<SHA>` + `:<ENV>`
-* Creates repos if missing
-* Many flags supported
+* Automatically creates ECR repos if missing
+* Supports selective image builds, dry-run mode, SHA override
+* Default moving tag = `stage` unless overridden via `--env prod`
 
 Examples:
 
@@ -749,7 +750,73 @@ Examples:
 ./aws/scripts/build-and-push-ecr.sh --profile "$PROFILE"
 ./aws/scripts/build-and-push-ecr.sh --profile "$PROFILE" --env prod
 ./aws/scripts/build-and-push-ecr.sh --profile "$PROFILE" --images django,caddy
+./aws/scripts/build-and-push-ecr.sh --profile "$PROFILE" --sha "$(git rev-parse HEAD)"
+./aws/scripts/build-and-push-ecr.sh --profile "$PROFILE" --no-env-tag    # only :<SHA>
 ```
+
+This will:
+
+* Build images for your backend services
+* Push images to:
+  `<account>.dkr.ecr.<region>.amazonaws.com/mow/backend/<ENV>/<image>:<SHA>`
+  plus optionally `:<ENV>` (moving tag)
+* Maintain consistent repo structure across local + CI
+
+---
+
+### 12b) Apply ECR Lifecycle Policy (Recommended)
+
+After pushing images, apply a lifecycle policy to manage storage growth.
+
+**What the policy does**
+
+* Keeps the most recent **25** images tagged with the moving `:<ENV>` tag
+  (`stage` or `prod`)
+* Keeps total images ≤ **125**, so you retain roughly **100 SHA-tagged builds**
+* Automatically expires older images
+
+> This strikes a balance: retains recent deploy history while enforcing cost controls.
+
+#### Script
+
+```
+aws/scripts/apply-ecr-lifecycle.sh
+```
+
+✅ Features
+
+* Auto-discovers repos under `mow/backend/<ENV>/*`
+* macOS + Linux compatible
+* `DRY_RUN=1` by default (no-op)
+* Clear output + safety checks
+
+#### Example usage
+
+```bash
+# Preview only (default)
+./aws/scripts/apply-ecr-lifecycle.sh --profile "$PROFILE" --region "$REGION" --env "$ENV"
+
+# Apply lifecycle policies
+DRY_RUN=0 ./aws/scripts/apply-ecr-lifecycle.sh --profile "$PROFILE" --region "$REGION" --env "$ENV"
+```
+
+Example:
+
+```bash
+# Stage
+DRY_RUN=0 ./aws/scripts/apply-ecr-lifecycle.sh \
+  --profile admin-cli-sso \
+  --region us-east-1 \
+  --env stage
+
+# Prod
+DRY_RUN=0 ./aws/scripts/apply-ecr-lifecycle.sh \
+  --profile admin-cli-sso \
+  --region us-east-1 \
+  --env prod
+```
+
+You may repeat this step at any time to ensure lifecycle rules remain in place.
 
 ---
 
