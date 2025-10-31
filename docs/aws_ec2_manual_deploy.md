@@ -29,13 +29,14 @@ This phase covers:
 11. Make the Bootstrap Bundle + Upload to S3
 12. Build + Push Images to ECR
 13. Prepare + Launch the EC2 Instance
-14. Verify Connectivity
-15. Confirm Role and Policy Access
+14. Create EBS Snapshot Policy for Postgres Data (by Name tag)
+15. Verify Connectivity
 16. Sanity Tests + Troubleshooting
+17. Cleanup (Optional)
 
 ---
 
-# 1) Prerequisites
+# 1. Prerequisites
 
 You should have:
 
@@ -63,7 +64,7 @@ You should have:
 
 ---
 
-# 2) Create the EC2 Role + Policy
+# 2. Create the EC2 Role + Policy
 
 > Name must be environment-aware — *do not hardcode stage*
 
@@ -300,7 +301,7 @@ aws iam get-instance-profile \
 
 ---
 
-# 3) Tag Instance Profile
+# 3. Tag Instance Profile
 
 - Instance Profiles do **not** need cost-center tags 
 - No repo tag required, since these are AWS-only objects
@@ -404,7 +405,7 @@ aws ec2 authorize-security-group-ingress \
 
 ---
 
-# 5) Create the Key Pair
+# 5. Create the Key Pair
 
 ```bash
 KEY_NAME="mow-backend-ec2-${ENV}-key"
@@ -456,7 +457,7 @@ aws ec2 create-tags \
 
 ---
 
-# 6) Allocate + Tag Elastic IP
+# 6. Allocate + Tag Elastic IP
 
 ```bash
 ALLOC=$(aws ec2 allocate-address \
@@ -489,7 +490,7 @@ aws ec2 create-tags \
 ---
 
 
-# 7) Add DNS A Records
+# 7. Add DNS A Records
 
 Before configuring Caddy + Let’s Encrypt, create **A records** that point your environment’s
 public Elastic IP (EIP) to your backend domain(s).
@@ -555,7 +556,7 @@ Once DNS propagates, the instance will be able to serve HTTPS via Caddy + LE.
 ---
 
 
-# 8) Create/Update Google Maps API Website Restrictions
+# 8. Create/Update Google Maps API Website Restrictions
 
 See: [Google Maps API Keys — Setup, Security & Environment Guide](./google_maps_api_key_guide.md)
 
@@ -563,7 +564,7 @@ Update allowed IPs with the new Elastic IP.
 
 ---
 
-# 9) Create env file for <ENV>
+# 9. Create env file for <ENV>
 
 See: [Environment Files for Dev, Stage, and Prod](./env_file_setup.md)
 
@@ -575,7 +576,7 @@ Example:
 
 ---
 
-# 10) Upload + Tag env file into SSM
+# 10. Upload + Tag env file into SSM
 
 The application environment configuration for this EC2 deployment is stored in **SSM Parameter Store** under:
 
@@ -637,7 +638,7 @@ For more advanced workflows (multi-service envs, layering, bulk modification, CI
 
 ---
 
-# 11) Create Bootstrap Bundle + Upload to S3
+# 11. Create Bootstrap Bundle + Upload to S3
 
 ```bash
 zip -j bootstrap-bundle.zip \
@@ -728,7 +729,7 @@ aws iam put-role-policy \
 
 ---
 
-# 12) Build + Push Images to ECR
+# 12. Build + Push Images to ECR
 
 Use the script:
 
@@ -820,7 +821,7 @@ You may repeat this step at any time to ensure lifecycle rules remain in place.
 
 ---
 
-# 13) Prepare + Launch the EC2 Instance
+# 13. Prepare + Launch the EC2 Instance
 
 Get SG ID if needed:
 
@@ -905,7 +906,7 @@ echo $INSTANCE_ID
 
 ---
 
-## Tag attached volumes
+## 13b) Tag attached volumes
 
 ```bash
 ROOT_VOL_ID=$(aws ec2 describe-instances \
@@ -956,7 +957,7 @@ Tag each (env-aware, cost-center + repo included).
 
 ---
 
-## Associate Elastic IP
+## 13c) Associate Elastic IP
 
 ```bash
 aws ec2 associate-address \
@@ -965,9 +966,204 @@ aws ec2 associate-address \
   --profile "$PROFILE"
 ```
 
+
+# 14. Create EBS Snapshot Policy for Postgres Data (by Name tag)
+
+We use **Amazon Data Lifecycle Manager (DLM)** to snapshot the Postgres data volume daily.
+
+> We assume your Postgres data volume (`/dev/sdb`, 8 GB) is **already tagged** with a **Name** like `mow-backend-ec2-<ENV>-postgres-data`. The policy will target that **Name** tag.
+
+## Create DLM Default IAM Role
+
+AWS **Data Lifecycle Manager (DLM)** requires a service IAM role so it can create and manage EBS snapshots on your behalf.
+This role contains the correct trust relationship and permissions for DLM to function.
+
+Run once per account/region:
+
+```bash
+aws dlm create-default-role \
+  --region us-east-1 \
+  --profile admin-cli-sso
+```
+
+This will automatically create the role:
+
+```
+AWSDataLifecycleManagerDefaultRole
+```
+
+DLM lifecycle policies created later (e.g., for Postgres volume backups) will reference this role.
+You only need to create it **once**, unless it is deleted.
+
 ---
 
-# 14) Verify Connectivity
+## Apply Snapshot Policy
+
+Script:
+
+```
+aws/scripts/apply-ebs-snapshot-policy.sh
+```
+
+**Preview (dry run):**
+
+```bash
+./aws/scripts/apply-ebs-snapshot-policy.sh \
+  --profile "$PROFILE" \
+  --region "$REGION" \
+  --env "$ENV" \
+  --target-tag-key Name \
+  --target-tag-value "mow-backend-ec2-${ENV}-postgres-data"
+```
+
+**Apply policy:**
+
+```bash
+DRY_RUN=0 ./aws/scripts/apply-ebs-snapshot-policy.sh \
+  --profile "$PROFILE" \
+  --region "$REGION" \
+  --env "$ENV" \
+  --target-tag-key Name \
+  --target-tag-value "mow-backend-ec2-${ENV}-postgres-data"
+```
+
+**Customize (optional):**
+
+```bash
+# Keep 14 snapshots, run at 02:30 UTC
+DRY_RUN=0 ./aws/scripts/apply-ebs-snapshot-policy.sh \
+  --profile "$PROFILE" \
+  --region "$REGION" \
+  --env "$ENV" \
+  --target-tag-key Name \
+  --target-tag-value "mow-backend-ec2-${ENV}-postgres-data" \
+  --retain 14 \
+  --time 02:30
+```
+
+**What this does**
+
+* Creates (or updates) a DLM policy targeting **the volume with the specified Name tag**
+* Schedules **daily** snapshots at the requested UTC time (default **03:00**)
+* Retains the **most recent N** snapshots (default **7**)
+* Copies volume tags to each snapshot (cost/ownership tracking intact)
+* Tags the policy itself with your standard mow tags (`mow:project`, `mow:environment`, `mow:repo`, `mow:version`, etc.)
+
+> Tip: You can pass any tag key/value to the script if you prefer a different targeting tag later.
+
+---
+
+## Verifying the Snapshot Policy
+
+### 1) List DLM lifecycle policies (CLI)
+
+```bash
+aws dlm get-lifecycle-policies \
+  --region us-east-1 \
+  --profile admin-cli-sso \
+  --output table
+```
+
+You should see your policy listed with **State = ENABLED**.
+
+To view details, including rules, retention, target tags:
+
+```bash
+aws dlm get-lifecycle-policy \
+  --policy-id <POLICY_ID> \
+  --region us-east-1 \
+  --profile admin-cli-sso \
+  --output json
+```
+
+Look for:
+
+* `PolicyType: EBS_SNAPSHOT_MANAGEMENT`
+* Your `TargetTags` (e.g., `"Name": "mow-backend-ec2-prod-postgres-data"`)
+* Correct `Interval`, `Times`, and `RetainRule`
+
+---
+
+### 2) Check snapshots created by DLM
+
+After the first scheduled run, check snapshots:
+
+```bash
+aws ec2 describe-snapshots \
+  --owner-ids self \
+  --filters "Name=tag:aws:dlm:lifecycle-policy-id,Values=<POLICY_ID>" \
+  --region us-east-1 \
+  --profile admin-cli-sso \
+  --output table
+```
+
+You should see snapshots with tags such as:
+
+```
+aws:dlm:lifecycle-policy-id = <POLICY_ID>
+aws:dlm:lifecycle-schedule-name = Daily-Postgres-Backups-…
+```
+
+> ✅ **If you see these tags, DLM is working properly.**
+
+---
+
+### 3) Confirm snapshots exist in AWS Console
+
+AWS Console →
+**EC2 → Snapshots → Filter by Tags →**
+`aws:dlm:lifecycle-policy-id = <POLICY_ID>`
+
+You should see snapshots created on schedule.
+
+---
+
+### 4) Test early run (optional)
+
+You can temporarily change:
+
+* Schedule time → NOW + a few minutes
+  to verify behavior sooner.
+
+Re-run, wait, then confirm snapshot creation.
+After confirming, set schedule back to your desired time.
+
+---
+
+### 5) Confirm retention behavior
+
+After >7 days (or manually create test snapshots), verify:
+
+* Count is capped (e.g., last 7 snapshots kept)
+* Old snapshots automatically deleted
+
+---
+
+# ✅ Expected Indicators
+
+| Item                | Expected                      |
+|---------------------|-------------------------------|
+| Policy listed       | ✅ ENABLED                     |
+| Target tags         | ✅ correct Name / env          |
+| Snapshots tagged    | ✅ aws:dlm:lifecycle-policy-id |
+| Scheduled snapshots | ✅ appear after policy run     |
+| Snapshot lifecycle  | ✅ retain `N`, purge old       |
+
+---
+
+# Troubleshooting
+
+| Symptom         | Likely Cause                             |
+|-----------------|------------------------------------------|
+| No snapshots    | Scheduled time hasn’t passed             |
+| No snapshots    | Wrong target tag                         |
+| No snapshots    | Role not created (`create-default-role`) |
+| Policy not seen | Wrong region                             |
+| Wrong volume    | Tag mismatch on volume                   |
+
+---
+
+# 15. Verify Connectivity
 
 ### Verify the instances are running
 
@@ -1030,7 +1226,7 @@ aws ssm list-command-invocations \
 
 ---
 
-# 15) Sanity Tests + Troubleshooting
+# 16. Sanity Tests + Troubleshooting
 
 - ✅ SSH access 
 - ✅ HTTPS request to domain or EIP 
@@ -1057,7 +1253,7 @@ Common issues:
 ---
 
 
-# 16) Cleanup (Optional)
+# 17. Cleanup (Optional)
 
 After deployment, you *may* remove your local bootstrap bundle and delete the uploaded S3 artifacts used only during EC2 bootstrap.
 
