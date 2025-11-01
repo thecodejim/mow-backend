@@ -6,9 +6,8 @@
       "include-component-in-tag": false,
       "include-v-in-tag": true,
       "prerelease": true,
-      "prerelease-type": "alpha",
-      "default-version": "1.0.0",
-      "changelog-sections": [
+      "initial-version": "0.0.0",
+      "changelog-types": [
         {
           "type": "feat",
           "section": "Features"
