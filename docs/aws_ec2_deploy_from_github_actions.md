@@ -252,17 +252,17 @@ Run the following commands:
 ```bash
 PROFILE=admin-cli-sso
 REGION=us-east-1
-INSTANCE_ROLE_NAME=mow-backend-ec2-stage
+ROLE_NAME=mow-backend-ec2-stage
 
 # Attach ECR read-only permissions
 aws iam attach-role-policy \
-  --role-name "$INSTANCE_ROLE_NAME" \
+  --role-name "$ROLE_NAME" \
   --policy-arn arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly \
   --profile "$PROFILE"
 
 # Attach SSM core permissions
 aws iam attach-role-policy \
-  --role-name "$INSTANCE_ROLE_NAME" \
+  --role-name "$ROLE_NAME" \
   --policy-arn arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore \
   --profile "$PROFILE"
 ```
@@ -271,7 +271,7 @@ Verify that both are attached:
 
 ```bash
 aws iam list-attached-role-policies \
-  --role-name "$INSTANCE_ROLE_NAME" \
+  --role-name "$ROLE_NAME" \
   --profile "$PROFILE"
 ```
 

@@ -1,0 +1,215 @@
+name: Build & Push Images
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch: {}
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  build-push:
+    name: Build & Push Multi-Platform Images
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        environment: [stage, prod]
+    environment: ${{ matrix.environment }}
+
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set environment variables
+        run: |
+          echo "AWS_REGION=${{ vars.AWS_REGION }}" >> $GITHUB_ENV
+          echo "AWS_ACCOUNT_ID=${{ vars.AWS_ACCOUNT_ID }}" >> $GITHUB_ENV
+          echo "PROJECT=${{ vars.PROJECT }}" >> $GITHUB_ENV
+          echo "ECR_URI=${{ vars.AWS_ACCOUNT_ID }}.dkr.ecr.${{ vars.AWS_REGION }}.amazonaws.com" >> $GITHUB_ENV
+          echo "REPO=${{ vars.PROJECT }}/backend/${{ matrix.environment }}" >> $GITHUB_ENV
+          echo "SHA=${{ github.sha }}" >> $GITHUB_ENV
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/${{ vars.PROJECT }}-backend-deploy-${{ matrix.environment }}-gha-deployer
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to ECR
+        uses: aws-actions/amazon-ecr-login@v2
+
+      # QEMU + Buildx are required for multi-arch
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      # --- App images ---
+      - name: Build & push django (multi-arch)
+        uses: docker/build-push-action@v6
+        with:
+          context: ./django
+          file: ./django/Dockerfile
+          target: production
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ env.ECR_URI }}/${{ env.REPO }}/django:${{ env.SHA }}
+            ${{ env.ECR_URI }}/${{ env.REPO }}/django:${{ matrix.environment }}
+          cache-from: type=registry,ref=${{ env.ECR_URI }}/${{ env.REPO }}/django:cache
+          cache-to: type=registry,ref=${{ env.ECR_URI }}/${{ env.REPO }}/django:cache,mode=max
+          provenance: false
+          sbom: false
+
+      - name: Build & push supercronic (multi-arch)
+        uses: docker/build-push-action@v6
+        with:
+          context: ./supercronic
+          file: ./supercronic/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ env.ECR_URI }}/${{ env.REPO }}/supercronic:${{ env.SHA }}
+            ${{ env.ECR_URI }}/${{ env.REPO }}/supercronic:${{ matrix.environment }}
+          cache-from: type=registry,ref=${{ env.ECR_URI }}/${{ env.REPO }}/supercronic:cache
+          cache-to: type=registry,ref=${{ env.ECR_URI }}/${{ env.REPO }}/supercronic:cache,mode=max
+          provenance: false
+          sbom: false
+
+      - name: Build & push mkdocs (multi-arch)
+        uses: docker/build-push-action@v6
+        with:
+          context: ./mkdocs
+          file: ./mkdocs/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ env.ECR_URI }}/${{ env.REPO }}/mkdocs:${{ env.SHA }}
+            ${{ env.ECR_URI }}/${{ env.REPO }}/mkdocs:${{ matrix.environment }}
+          cache-from: type=registry,ref=${{ env.ECR_URI }}/${{ env.REPO }}/mkdocs:cache
+          cache-to: type=registry,ref=${{ env.ECR_URI }}/${{ env.REPO }}/mkdocs:cache,mode=max
+          provenance: false
+          sbom: false
+
+      - name: Build & push caddy (multi-arch)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./caddy/Dockerfile.deploy
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ env.ECR_URI }}/${{ env.REPO }}/caddy:${{ env.SHA }}
+            ${{ env.ECR_URI }}/${{ env.REPO }}/caddy:${{ matrix.environment }}
+          provenance: false
+          sbom: false
+
+      - name: Build & push postgres (multi-arch)
+        uses: docker/build-push-action@v6
+        with:
+          context: ./postgres
+          file: ./postgres/Dockerfile.deploy
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ env.ECR_URI }}/${{ env.REPO }}/postgres:${{ env.SHA }}
+            ${{ env.ECR_URI }}/${{ env.REPO }}/postgres:${{ matrix.environment }}
+          provenance: false
+          sbom: false
+
+      - name: Build & push otelcol (multi-arch)
+        uses: docker/build-push-action@v6
+        with:
+          context: ./otelcol
+          file: ./otelcol/Dockerfile.deploy
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ env.ECR_URI }}/${{ env.REPO }}/otelcol:${{ env.SHA }}
+            ${{ env.ECR_URI }}/${{ env.REPO }}/otelcol:${{ matrix.environment }}
+          provenance: false
+          sbom: false
+
+      - name: Build & push prometheus (multi-arch)
+        uses: docker/build-push-action@v6
+        with:
+          context: ./prometheus
+          file: ./prometheus/Dockerfile.deploy
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ env.ECR_URI }}/${{ env.REPO }}/prometheus:${{ env.SHA }}
+            ${{ env.ECR_URI }}/${{ env.REPO }}/prometheus:${{ matrix.environment }}
+          provenance: false
+          sbom: false
+
+      - name: Build & push loki (multi-arch)
+        uses: docker/build-push-action@v6
+        with:
+          context: ./loki
+          file: ./loki/Dockerfile.deploy
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ env.ECR_URI }}/${{ env.REPO }}/loki:${{ env.SHA }}
+            ${{ env.ECR_URI }}/${{ env.REPO }}/loki:${{ matrix.environment }}
+          provenance: false
+          sbom: false
+
+      - name: Build & push tempo (multi-arch)
+        uses: docker/build-push-action@v6
+        with:
+          context: ./tempo
+          file: ./tempo/Dockerfile.deploy
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ env.ECR_URI }}/${{ env.REPO }}/tempo:${{ env.SHA }}
+            ${{ env.ECR_URI }}/${{ env.REPO }}/tempo:${{ matrix.environment }}
+          provenance: false
+          sbom: false
+
+      - name: Build & push grafana (multi-arch)
+        uses: docker/build-push-action@v6
+        with:
+          context: ./grafana
+          file: ./grafana/Dockerfile.deploy
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ env.ECR_URI }}/${{ env.REPO }}/grafana:${{ env.SHA }}
+            ${{ env.ECR_URI }}/${{ env.REPO }}/grafana:${{ matrix.environment }}
+          provenance: false
+          sbom: false
+
+      - name: Build & push postgres-exporter (multi-arch)
+        uses: docker/build-push-action@v6
+        with:
+          context: ./postgres-exporter
+          file: ./postgres-exporter/Dockerfile.deploy
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ env.ECR_URI }}/${{ env.REPO }}/postgres-exporter:${{ env.SHA }}
+            ${{ env.ECR_URI }}/${{ env.REPO }}/postgres-exporter:${{ matrix.environment }}
+          provenance: false
+          sbom: false
+
+      - name: Package bootstrap bundle
+        run: zip -j bootstrap-bundle.zip docker-compose.base.yml docker-compose.prod.yml docker-compose.deploy.yml aws/scripts/ssm-to-env.sh
+
+      - name: Upload bootstrap bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: bootstrap-bundle-${{ matrix.environment }}
+          path: bootstrap-bundle.zip
+          retention-days: 7

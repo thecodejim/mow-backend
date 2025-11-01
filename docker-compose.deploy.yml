@@ -1,48 +1,48 @@
 services:
   django:
-    image: ${ECR_URI}/${PROJECT}/backend/${ENVIRONMENT}/django:${ENVIRONMENT}
+    image: ${ECR_URI}/${PROJECT}/backend/${ENVIRONMENT}/django:${DEPLOY_TAG}
 
 # one-shots must not build from ./django on the server
   django-migrate:
-    image: ${ECR_URI}/${PROJECT}/backend/${ENVIRONMENT}/django:${ENVIRONMENT}
+    image: ${ECR_URI}/${PROJECT}/backend/${ENVIRONMENT}/django:${DEPLOY_TAG}
     build: {}
 
   django-collectstatic:
-    image: ${ECR_URI}/${PROJECT}/backend/${ENVIRONMENT}/django:${ENVIRONMENT}
+    image: ${ECR_URI}/${PROJECT}/backend/${ENVIRONMENT}/django:${DEPLOY_TAG}
     build: {}
 
   django-bootstrap-admin:
-    image: ${ECR_URI}/${PROJECT}/backend/${ENVIRONMENT}/django:${ENVIRONMENT}
+    image: ${ECR_URI}/${PROJECT}/backend/${ENVIRONMENT}/django:${DEPLOY_TAG}
     build: {}
 
   supercronic:
-    image: ${ECR_URI}/${PROJECT}/backend/${ENVIRONMENT}/supercronic:${ENVIRONMENT}
+    image: ${ECR_URI}/${PROJECT}/backend/${ENVIRONMENT}/supercronic:${DEPLOY_TAG}
 
   mkdocs:
-    image: ${ECR_URI}/${PROJECT}/backend/${ENVIRONMENT}/mkdocs:${ENVIRONMENT}
+    image: ${ECR_URI}/${PROJECT}/backend/${ENVIRONMENT}/mkdocs:${DEPLOY_TAG}
 
   caddy:
-    image: ${ECR_URI}/${PROJECT}/backend/${ENVIRONMENT}/caddy:${ENVIRONMENT}
+    image: ${ECR_URI}/${PROJECT}/backend/${ENVIRONMENT}/caddy:${DEPLOY_TAG}
 
   postgres:
-    image: ${ECR_URI}/${PROJECT}/backend/${ENVIRONMENT}/postgres:${ENVIRONMENT}
+    image: ${ECR_URI}/${PROJECT}/backend/${ENVIRONMENT}/postgres:${DEPLOY_TAG}
     volumes:
       - /mnt/postgres-data:/var/lib/postgresql/data
 
   otelcol:
-    image: ${ECR_URI}/${PROJECT}/backend/${ENVIRONMENT}/otelcol:${ENVIRONMENT}
+    image: ${ECR_URI}/${PROJECT}/backend/${ENVIRONMENT}/otelcol:${DEPLOY_TAG}
 
   prometheus:
-    image: ${ECR_URI}/${PROJECT}/backend/${ENVIRONMENT}/prometheus:${ENVIRONMENT}
+    image: ${ECR_URI}/${PROJECT}/backend/${ENVIRONMENT}/prometheus:${DEPLOY_TAG}
 
   loki:
-    image: ${ECR_URI}/${PROJECT}/backend/${ENVIRONMENT}/loki:${ENVIRONMENT}
+    image: ${ECR_URI}/${PROJECT}/backend/${ENVIRONMENT}/loki:${DEPLOY_TAG}
 
   tempo:
-    image: ${ECR_URI}/${PROJECT}/backend/${ENVIRONMENT}/tempo:${ENVIRONMENT}
+    image: ${ECR_URI}/${PROJECT}/backend/${ENVIRONMENT}/tempo:${DEPLOY_TAG}
 
   grafana:
-    image: ${ECR_URI}/${PROJECT}/backend/${ENVIRONMENT}/grafana:${ENVIRONMENT}
+    image: ${ECR_URI}/${PROJECT}/backend/${ENVIRONMENT}/grafana:${DEPLOY_TAG}
 
   postgres-exporter:
-    image: ${ECR_URI}/${PROJECT}/backend/${ENVIRONMENT}/postgres-exporter:${ENVIRONMENT}
+    image: ${ECR_URI}/${PROJECT}/backend/${ENVIRONMENT}/postgres-exporter:${DEPLOY_TAG}

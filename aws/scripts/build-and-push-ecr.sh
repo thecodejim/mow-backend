@@ -14,6 +14,7 @@
 #   ./aws/scripts/build-and-push-ecr.sh --profile admin-cli-sso
 #   ./aws/scripts/build-and-push-ecr.sh --profile admin-cli-sso --region us-east-1
 #   ./aws/scripts/build-and-push-ecr.sh --profile admin-cli-sso --env prod
+#   ./aws/scripts/build-and-push-ecr.sh --profile admin-cli-sso --project myapp
 #   ./aws/scripts/build-and-push-ecr.sh --profile admin-cli-sso --images django,caddy
 #   ./aws/scripts/build-and-push-ecr.sh --profile admin-cli-sso --sha "$(git rev-parse HEAD)"
 #   ./aws/scripts/build-and-push-ecr.sh --profile admin-cli-sso --no-env-tag
@@ -22,9 +23,8 @@
 # Flags (env vars still work but flags take precedence):
 #   --profile <name>      AWS CLI profile (preferred over $AWS_PROFILE)
 #   --region <region>     AWS region (default: us-east-1)
-#   --env <name>          Environment name for moving tag and repo path (default: $ENVIRONMENT or "stage")
-#   --repo-root <path>    ECR repo root *without* env (default: mow/backend)
-#   --repo <path>         Full repo prefix override (if set, ignores --repo-root/--env composition)
+#   --project <name>      Project name (default: mow)
+#   --env <name>          Environment name for moving tag and repo path (default: stage)
 #   --sha <sha>           Override commit SHA (auto-detected if omitted)
 #   --images <list>       Comma-separated subset to build (default: all)
 #   --platforms <list>    Defaults to linux/amd64,linux/arm64
@@ -41,10 +41,9 @@ set -euo pipefail
 AWS_REGION="${AWS_REGION:-us-east-1}"
 AWS_PROFILE="${AWS_PROFILE:-${AWS_DEFAULT_PROFILE:-}}"
 
-# Environment-aware defaults
-ENV_NAME="${ENV_NAME:-${ENVIRONMENT:-stage}}"     # can be overridden by --env
-REPO_ROOT="${REPO_ROOT:-mow/backend}"             # can be overridden by --repo-root
-REPO="${REPO:-}"                                   # if empty, computed as "$REPO_ROOT/$ENV_NAME" unless --repo is provided
+# Project and environment aware defaults
+PROJECT="${PROJECT:-mow}"                            # can be overridden by --project
+ENV_NAME="${ENV_NAME:-${ENVIRONMENT:-stage}}"        # can be overridden by --env
 
 PLATFORMS="${PLATFORMS:-linux/amd64,linux/arm64}"
 PUSH_ENV_TAG="${PUSH_ENV_TAG:-1}"
@@ -63,9 +62,8 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --profile)    AWS_PROFILE="$2"; shift 2;;
     --region)     AWS_REGION="$2"; shift 2;;
+    --project)    PROJECT="$2"; shift 2;;
     --env)        ENV_NAME="$2"; shift 2;;
-    --repo-root)  REPO_ROOT="$2"; shift 2;;
-    --repo)       REPO="$2"; shift 2;;             # full override
     --sha)        SHA="$2"; shift 2;;
     --images)     IMAGES="$2"; shift 2;;
     --platforms)  PLATFORMS="$2"; shift 2;;
@@ -78,10 +76,8 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-# Compose repo prefix if not provided explicitly
-if [[ -z "$REPO" ]]; then
-  REPO="${REPO_ROOT}/${ENV_NAME}"
-fi
+# Build the repo prefix using the new structure: PROJECT/backend/ENV
+REPO="${PROJECT}/backend/${ENV_NAME}"
 
 # -------------------------
 # Image matrix: name|context|dockerfile|target
@@ -156,9 +152,35 @@ resolve_account_and_ecr() {
 
 ensure_ecr_repo() {
   local name="$1"; local repo_path="${REPO}/${name}"
-  if aws_cmd ecr describe-repositories --repository-names "$repo_path" >/dev/null 2>&1; then return 0; fi
+  if aws_cmd ecr describe-repositories --repository-names "$repo_path" >/dev/null 2>&1; then
+    echo "ℹ️  ECR repo exists: $repo_path"
+    return 0
+  fi
   echo "ℹ️  Creating ECR repo: $repo_path"
-  run "aws_cmd ecr create-repository --repository-name '$repo_path' --image-scanning-configuration scanOnPush=true --image-tag-mutability MUTABLE >/dev/null"
+
+  if [[ "$DRY_RUN" == "1" ]]; then
+    echo "+ aws ecr create-repository --repository-name '$repo_path' --image-scanning-configuration scanOnPush=true --image-tag-mutability MUTABLE"
+  else
+    aws_cmd ecr create-repository \
+      --repository-name "$repo_path" \
+      --image-scanning-configuration scanOnPush=true \
+      --image-tag-mutability MUTABLE >/dev/null
+
+    # Tag the ECR repository
+    local repo_arn="arn:aws:ecr:${AWS_REGION}:${AWS_ACCOUNT_ID}:repository/${repo_path}"
+    aws_cmd ecr tag-resource \
+      --resource-arn "$repo_arn" \
+      --tags \
+        Key=Name,Value="${PROJECT}-backend-ecr-${ENV_NAME}-${name}" \
+        Key="${PROJECT}:project",Value="${PROJECT}" \
+        Key="${PROJECT}:component",Value=backend \
+        Key="${PROJECT}:environment",Value="${ENV_NAME}" \
+        Key="${PROJECT}:service",Value="${name}" \
+        Key="${PROJECT}:owner",Value=james \
+        Key="${PROJECT}:managed-by",Value=gh-actions \
+        Key="${PROJECT}:cost-center",Value=ops-aws-ec2 \
+        Key="${PROJECT}:repo",Value="github.com/your-org/${PROJECT}-backend" >/dev/null
+  fi
 }
 
 ensure_buildx() {
@@ -235,8 +257,8 @@ ensure_buildx
 echo "👤 AWS Account: $AWS_ACCOUNT_ID"
 [[ -n "${AWS_PROFILE:-}" ]] && echo "🔧 AWS Profile: $AWS_PROFILE"
 echo "🌎 Region:      $AWS_REGION"
+echo "📂 Project:     $PROJECT"
 echo "🌿 Env:         $ENV_NAME"
-echo "📂 Repo root:   ${REPO_ROOT}"
 echo "🏷️  Repo prefix: ${REPO}"
 echo "🧬 SHA:         $SHA"
 echo "📦 Platforms:   $PLATFORMS"

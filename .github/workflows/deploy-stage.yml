@@ -1,228 +1,25 @@
-name: Build & Deploy (stage)
+name: Deploy to Stage
 
 on:
-  push:
-    branches: [ "stage" ]
-  workflow_dispatch: {}
+  release:
+    types: [prereleased]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to deploy'
+        required: true
+        type: string
 
 permissions:
   id-token: write
   contents: read
 
 env:
-  # TODO: pass region in via GitHub env vars
-  AWS_REGION: us-east-1
-  # TODO: pass region in via GitHub env vars
-  ECR_URI: ${{ vars.AWS_ACCOUNT_ID }}.dkr.ecr.us-east-1.amazonaws.com
-  # TODO: pass project (mow) in via GitHub env vars
-  REPO: mow/backend/stage
-  SHA: ${{ github.sha }}
-  # Set once in repo → Settings → Variables:
-  # - AWS_ACCOUNT_ID
+  ENVIRONMENT: stage
 
 jobs:
-  build-push:
-    name: Build & Push images
-    runs-on: ubuntu-24.04
-    environment: stage
-    # Ensure OIDC works in this job
-    permissions:
-      id-token: write
-      contents: read
-
-    steps:
-      - name: Checkout
-        # fetch-depth 0 helps when your Dockerfiles use metadata (optional)
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Configure AWS credentials (OIDC)
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          # TODO: pass project (mow) and env (stage) in via GitHub env vars
-          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/mow-backend-deploy-stage-gha-deployer
-          aws-region: ${{ env.AWS_REGION }}
-
-      - name: Login to ECR
-        uses: aws-actions/amazon-ecr-login@v2
-
-      # QEMU + Buildx are required for multi-arch
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      # --- App images ---
-      - name: Build & push django (multi-arch)
-        uses: docker/build-push-action@v6
-        with:
-          context: ./django
-          file: ./django/Dockerfile
-          target: production
-          platforms: linux/amd64,linux/arm64
-          push: true
-          # Push both the immutable SHA tag and the moving stage tag
-          tags: |
-            ${{ env.ECR_URI }}/${{ env.REPO }}/django:${{ env.SHA }}
-            ${{ env.ECR_URI }}/${{ env.REPO }}/django:stage
-          # Optional: speed up repeat builds
-          cache-from: type=registry,ref=${{ env.ECR_URI }}/${{ env.REPO }}/django:cache
-          cache-to: type=registry,ref=${{ env.ECR_URI }}/${{ env.REPO }}/django:cache,mode=max
-          # Optional: keep artifacts smaller
-          provenance: false
-          sbom: false
-
-      # SUPERCRONIC (multi-arch)
-      - name: Build & push supercronic (multi-arch)
-        uses: docker/build-push-action@v6
-        with:
-          context: ./supercronic
-          file: ./supercronic/Dockerfile
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: |
-            ${{ env.ECR_URI }}/${{ env.REPO }}/supercronic:${{ env.SHA }}
-            ${{ env.ECR_URI }}/${{ env.REPO }}/supercronic:stage
-          cache-from: type=registry,ref=${{ env.ECR_URI }}/${{ env.REPO }}/supercronic:cache
-          cache-to: type=registry,ref=${{ env.ECR_URI }}/${{ env.REPO }}/supercronic:cache,mode=max
-          provenance: false
-          sbom: false
-
-      # MKDOCS (multi-arch)
-      - name: Build & push mkdocs (multi-arch)
-        uses: docker/build-push-action@v6
-        with:
-          context: ./mkdocs
-          file: ./mkdocs/Dockerfile
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: |
-            ${{ env.ECR_URI }}/${{ env.REPO }}/mkdocs:${{ env.SHA }}
-            ${{ env.ECR_URI }}/${{ env.REPO }}/mkdocs:stage
-          cache-from: type=registry,ref=${{ env.ECR_URI }}/${{ env.REPO }}/mkdocs:cache
-          cache-to: type=registry,ref=${{ env.ECR_URI }}/${{ env.REPO }}/mkdocs:cache,mode=max
-          provenance: false
-          sbom: false
-
-      - name: Build & push caddy (multi-arch)
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: ./caddy/Dockerfile.deploy
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: |
-            ${{ env.ECR_URI }}/${{ env.REPO }}/caddy:${{ env.SHA }}
-            ${{ env.ECR_URI }}/${{ env.REPO }}/caddy:stage
-          provenance: false
-          sbom: false
-
-      - name: Build & push postgres (multi-arch)
-        uses: docker/build-push-action@v6
-        with:
-          context: ./postgres
-          file: ./postgres/Dockerfile.deploy
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: |
-            ${{ env.ECR_URI }}/${{ env.REPO }}/postgres:${{ env.SHA }}
-            ${{ env.ECR_URI }}/${{ env.REPO }}/postgres:stage
-          provenance: false
-          sbom: false
-
-      - name: Build & push otelcol (multi-arch)
-        uses: docker/build-push-action@v6
-        with:
-          context: ./otelcol
-          file: ./otelcol/Dockerfile.deploy
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: |
-            ${{ env.ECR_URI }}/${{ env.REPO }}/otelcol:${{ env.SHA }}
-            ${{ env.ECR_URI }}/${{ env.REPO }}/otelcol:stage
-          provenance: false
-          sbom: false
-
-      - name: Build & push prometheus (multi-arch)
-        uses: docker/build-push-action@v6
-        with:
-          context: ./prometheus
-          file: ./prometheus/Dockerfile.deploy
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: |
-            ${{ env.ECR_URI }}/${{ env.REPO }}/prometheus:${{ env.SHA }}
-            ${{ env.ECR_URI }}/${{ env.REPO }}/prometheus:stage
-          provenance: false
-          sbom: false
-
-      - name: Build & push loki (multi-arch)
-        uses: docker/build-push-action@v6
-        with:
-          context: ./loki
-          file: ./loki/Dockerfile.deploy
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: |
-            ${{ env.ECR_URI }}/${{ env.REPO }}/loki:${{ env.SHA }}
-            ${{ env.ECR_URI }}/${{ env.REPO }}/loki:stage
-          provenance: false
-          sbom: false
-
-      - name: Build & push tempo (multi-arch)
-        uses: docker/build-push-action@v6
-        with:
-          context: ./tempo
-          file: ./tempo/Dockerfile.deploy
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: |
-            ${{ env.ECR_URI }}/${{ env.REPO }}/tempo:${{ env.SHA }}
-            ${{ env.ECR_URI }}/${{ env.REPO }}/tempo:stage
-          provenance: false
-          sbom: false
-
-      - name: Build & push grafana (multi-arch)
-        uses: docker/build-push-action@v6
-        with:
-          context: ./grafana
-          file: ./grafana/Dockerfile.deploy
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: |
-            ${{ env.ECR_URI }}/${{ env.REPO }}/grafana:${{ env.SHA }}
-            ${{ env.ECR_URI }}/${{ env.REPO }}/grafana:stage
-          provenance: false
-          sbom: false
-
-      - name: Build & push postgres-exporter (multi-arch)
-        uses: docker/build-push-action@v6
-        with:
-          context: ./postgres-exporter
-          file: ./postgres-exporter/Dockerfile.deploy
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: |
-            ${{ env.ECR_URI }}/${{ env.REPO }}/postgres-exporter:${{ env.SHA }}
-            ${{ env.ECR_URI }}/${{ env.REPO }}/postgres-exporter:stage
-          provenance: false
-          sbom: false
-
-      - name: Package compose bundle
-        run: zip -j compose-bundle.zip docker-compose.base.yml docker-compose.prod.yml docker-compose.deploy.yml aws/scripts/ssm-to-env.sh
-
-      - name: Upload compose bundle
-        uses: actions/upload-artifact@v4
-        with:
-          name: compose-bundle
-          path: compose-bundle.zip
-          retention-days: 3
-
   deploy:
-    name: SSM deploy to stage
-    needs: build-push
+    name: Deploy to Stage Environment
     runs-on: ubuntu-24.04
     environment: stage
     permissions:
@@ -231,11 +28,41 @@ jobs:
       id-token: write
 
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set environment variables
+        run: |
+          echo "AWS_REGION=${{ vars.AWS_REGION }}" >> $GITHUB_ENV
+          echo "AWS_ACCOUNT_ID=${{ vars.AWS_ACCOUNT_ID }}" >> $GITHUB_ENV
+          echo "PROJECT=${{ vars.PROJECT }}" >> $GITHUB_ENV
+          echo "ECR_URI=${{ vars.AWS_ACCOUNT_ID }}.dkr.ecr.${{ vars.AWS_REGION }}.amazonaws.com" >> $GITHUB_ENV
+          echo "REPO=${{ vars.PROJECT }}/backend/${{ env.ENVIRONMENT }}" >> $GITHUB_ENV
+          
+          # Get the tag from either the release event or workflow dispatch input
+          if [ "${{ github.event_name }}" = "release" ]; then
+            echo "RELEASE_TAG=${{ github.event.release.tag_name }}" >> $GITHUB_ENV
+          else
+            echo "RELEASE_TAG=${{ github.event.inputs.tag }}" >> $GITHUB_ENV
+          fi
+
+      - name: Resolve commit SHA for release tag
+        id: resolve
+        run: |
+          SHA=$(git rev-list -n 1 "${{ env.RELEASE_TAG }}" 2>/dev/null || echo "")
+          if [ -z "$SHA" ]; then
+            echo "Error: Could not resolve tag '${{ env.RELEASE_TAG }}' to commit SHA"
+            exit 1
+          fi
+          echo "sha=$SHA" >> $GITHUB_OUTPUT
+          echo "Using SHA: $SHA for tag: ${{ env.RELEASE_TAG }}"
+
       - name: Configure AWS credentials (OIDC)
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          # TODO: pass project (mow) and env (stage) in via GitHub env vars
-          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/mow-backend-deploy-stage-gha-deployer
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/${{ vars.PROJECT }}-backend-deploy-${{ env.ENVIRONMENT }}-gha-deployer
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Send SSM Run Command
@@ -245,18 +72,16 @@ jobs:
           REPO: ${{ github.repository }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # TODO: pass env (stage) in via GitHub env vars
-          TARGETS='[{"Key":"tag:mow:component","Values":["backend"]},{"Key":"tag:mow:environment","Values":["stage"]}]'
+          TARGETS='[{"Key":"tag:${{ vars.PROJECT }}:component","Values":["backend"]},{"Key":"tag:${{ vars.PROJECT }}:environment","Values":["${{ env.ENVIRONMENT }}"]}]'
           
           # Create the complete script with variables embedded
           SCRIPT=$(cat << 'SCRIPT_EOF'
           #!/usr/bin/env bash
           set -Eeuo pipefail
           
-          # TODO: pass region, project and environment in via env vars
-          REGION="us-east-1"
-          PROJECT="mow"
-          ENVIRONMENT="stage"
+          REGION="${{ env.AWS_REGION }}"
+          PROJECT="${{ vars.PROJECT }}"
+          ENVIRONMENT="${{ env.ENVIRONMENT }}"
           
           APP_DIR="/opt/app"
           
@@ -265,11 +90,11 @@ jobs:
           GITHUB_REPOSITORY="REPLACE_GITHUB_REPOSITORY"
           GITHUB_RUN_ID="REPLACE_GITHUB_RUN_ID"
           
-          echo "Deploying from GitHub run: $GITHUB_RUN_ID"
+          echo "Deploying ${{ env.RELEASE_TAG }} (SHA: ${{ steps.resolve.outputs.sha }}) to $ENVIRONMENT from GitHub run: $GITHUB_RUN_ID"
           echo "Repository: $GITHUB_REPOSITORY"
           
-          # --- Fetch compose bundle from this workflow run's artifact ---
-          ARTIFACT_NAME="compose-bundle"
+          # --- Fetch bootstrap bundle from this workflow run's artifact ---
+          ARTIFACT_NAME="bootstrap-bundle-$ENVIRONMENT"
           TMP_DIR="$(mktemp -d)"
           chmod 755 "$TMP_DIR"  # Allow ubuntu user to access temp directory
           mkdir -p "$TMP_DIR"
@@ -323,12 +148,12 @@ jobs:
           echo "Extracting outer zip file..."
           unzip -q "$TMP_DIR/bundle.zip" -d "$TMP_DIR"
           
-          # The inner zip should be named compose-bundle.zip
-          if [ -f "$TMP_DIR/compose-bundle.zip" ]; then
-            echo "Extracting inner compose-bundle.zip to $APP_DIR..."
-            sudo -u ubuntu bash -c "cd '$TMP_DIR' && unzip -o compose-bundle.zip -d '$APP_DIR'"
+          # The inner zip should be named bootstrap-bundle.zip
+          if [ -f "$TMP_DIR/bootstrap-bundle.zip" ]; then
+            echo "Extracting inner bootstrap-bundle.zip to $APP_DIR..."
+            sudo -u ubuntu bash -c "cd '$TMP_DIR' && unzip -o bootstrap-bundle.zip -d '$APP_DIR'"
           else
-            echo "ERROR: Expected compose-bundle.zip not found after extraction"
+            echo "ERROR: Expected bootstrap-bundle.zip not found after extraction"
             echo "Contents of temp dir:"
             ls -la "$TMP_DIR/"
             exit 1
@@ -345,6 +170,9 @@ jobs:
           # ECR auth
           ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text)"
           export ECR_URI="$ACCOUNT_ID.dkr.ecr.$REGION.amazonaws.com"
+          export PROJECT="$PROJECT"
+          export ENVIRONMENT="$ENVIRONMENT"
+          export DEPLOY_TAG="${{ steps.resolve.outputs.sha }}"
           
           cd "$APP_DIR"
           
@@ -378,7 +206,7 @@ jobs:
           
           COMMAND_ID=$(aws ssm send-command \
             --document-name "AWS-RunShellScript" \
-            --comment "mow stage deploy via GitHub Actions (artifact compose)" \
+            --comment "${{ vars.PROJECT }} ${{ env.ENVIRONMENT }} deploy via GitHub Actions (tag: ${{ env.RELEASE_TAG }}, SHA: ${{ steps.resolve.outputs.sha }})" \
             --targets "$TARGETS" \
             --parameters file://ssm-params.json \
             --timeout-seconds 1800 \

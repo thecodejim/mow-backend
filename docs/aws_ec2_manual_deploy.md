@@ -1,6 +1,6 @@
 # AWS EC2 Manual Deployment
 
-> This guide covers a **manual EC2 deployment of the mow backend** using Docker Compose + config in SSM Parameter Store, supporting both **stage** and **prod**.
+> This guide covers a **manual EC2 deployment of the backend** using Docker Compose + config in SSM Parameter Store, supporting both **stage** and **prod**.
 
 > Replace **`<ENV>`** throughout with either `stage` or `prod`.
 
@@ -8,6 +8,7 @@ Examples used:
 
 ```
 ENV=stage   # or prod
+PROJECT=mow # your project name
 ```
 
 ---
@@ -22,7 +23,7 @@ This phase covers:
 4. Create the Security Group
 5. Create the Key Pair (for SSH)
 6. Allocate and Tag the Elastic IP
-7. Add DNS A Records for the given env’s domains
+7. Add DNS A Records for the given env's domains
 8. Create API keys / update website restrictions for Google Maps
 9. Create env file for this env
 10. Upload + tag env file to SSM
@@ -55,7 +56,7 @@ You should have:
   aws/scripts/build-and-push-ecr.sh
   aws/scripts/ssm-to-env.sh
   ```
-* Knowledge of which environment you’re deploying:
+* Knowledge of which environment you're deploying:
 
   ```
   PROJECT=mow  # or your custom project name
@@ -69,7 +70,7 @@ You should have:
 > Name must be environment-aware — *do not hardcode stage*
 
 ```
-ROLE_NAME="mow-backend-ec2-${ENV}-role"
+ROLE_NAME="${PROJECT}-backend-ec2-${ENV}-role"
 ```
 
 ## Create the Role
@@ -93,11 +94,11 @@ aws iam create-role \
 ## Tag the Role
 
 After creating the role, tag it so ownership, environment, and automation are clear.
-Tags do **not** propagate automatically to the **instance profile** (you’ll tag that in the next section).
+Tags do **not** propagate automatically to the **instance profile** (you'll tag that in the next section).
 
 ### Why tags here?
 
-* Consistent `mow:` schema for searchability and governance
+* Consistent `PROJECT:` schema for searchability and governance
 * ABAC/guardrail readiness (e.g., restrict `iam:PassRole` by tags)
 * Human-friendly `Name` to spot it quickly in the console
 
@@ -105,16 +106,16 @@ Tags do **not** propagate automatically to the **instance profile** (you’ll ta
 
 ```bash
 # Uses variables defined earlier:
-# ENV=stage|prod, PROFILE=admin-cli-sso, ROLE_NAME="mow-backend-ec2-${ENV}"
+# ENV=stage|prod, PROFILE=admin-cli-sso, ROLE_NAME="${PROJECT}-backend-ec2-${ENV}-role"
 
 aws iam tag-role \
   --role-name "$ROLE_NAME" \
   --tags \
-    Key=mow:project,Value=mow \
-    Key=mow:component,Value=backend \
-    Key=mow:environment,Value=${ENV} \
-    Key=mow:owner,Value=james \
-    Key=mow:managed-by,Value=manual \
+    Key=${PROJECT}:project,Value=${PROJECT} \
+    Key=${PROJECT}:component,Value=backend \
+    Key=${PROJECT}:environment,Value=${ENV} \
+    Key=${PROJECT}:owner,Value=james \
+    Key=${PROJECT}:managed-by,Value=manual \
     Key=Name,Value=${ROLE_NAME} \
   --profile "$PROFILE"
 ```
@@ -149,7 +150,7 @@ Expected (example for `ENV=prod`):
 >
 > * Keep tags **environment-aware** (avoid hardcoding).
 > * IAM resources have an AWS tag limit per resource (~50).
-> * You’ll **also tag the instance profile** created for this role in the next step.
+> * You'll **also tag the instance profile** created for this role in the next step.
 
 ---
 
@@ -158,9 +159,8 @@ Expected (example for `ENV=prod`):
 This policy allows SSM list + single-get under:
 
 ```
-/mow/backend/<ENV>/*
+/${PROJECT}/backend/<ENV>/*
 ```
-
 
 - Replace `<ENV>` appropriately. 
 - SSM paths must be env-aware.
@@ -169,7 +169,7 @@ This policy allows SSM list + single-get under:
 ```bash
 aws iam put-role-policy \
   --role-name "$ROLE_NAME" \
-  --policy-name "mow-backend-ec2-${ENV}-ssm-read" \
+  --policy-name "${PROJECT}-backend-ec2-${ENV}-ssm-read" \
   --policy-document "{
     \"Version\": \"2012-10-17\",
     \"Statement\": [
@@ -178,8 +178,8 @@ aws iam put-role-policy \
         \"Effect\": \"Allow\",
         \"Action\": \"ssm:GetParametersByPath\",
         \"Resource\": [
-          \"arn:aws:ssm:us-east-1:*:parameter/mow/backend\",
-          \"arn:aws:ssm:us-east-1:*:parameter/mow/backend/*\"
+          \"arn:aws:ssm:us-east-1:*:parameter/${PROJECT}/backend\",
+          \"arn:aws:ssm:us-east-1:*:parameter/${PROJECT}/backend/*\"
         ]
       },
       {
@@ -189,7 +189,7 @@ aws iam put-role-policy \
           \"ssm:GetParameter\",
           \"ssm:GetParameters\"
         ],
-        \"Resource\": \"arn:aws:ssm:us-east-1:*:parameter/mow/backend/*/${ENV}/*\"
+        \"Resource\": \"arn:aws:ssm:us-east-1:*:parameter/${PROJECT}/backend/*/${ENV}/*\"
       },
       {
         \"Sid\": \"DenyNonEnvSingleGets\",
@@ -198,7 +198,7 @@ aws iam put-role-policy \
           \"ssm:GetParameter\",
           \"ssm:GetParameters\"
         ],
-        \"NotResource\": \"arn:aws:ssm:us-east-1:*:parameter/mow/backend/*/${ENV}/*\"
+        \"NotResource\": \"arn:aws:ssm:us-east-1:*:parameter/${PROJECT}/backend/*/${ENV}/*\"
       },
       {
         \"Sid\": \"DecryptViaSSMOnly\",
@@ -223,7 +223,7 @@ aws iam put-role-policy \
 ```bash
 aws iam put-role-policy \
   --role-name "$ROLE_NAME" \
-  --policy-name "mow-backend-ec2-${ENV}-ec2-describe" \
+  --policy-name "${PROJECT}-backend-ec2-${ENV}-ec2-describe" \
   --policy-document '{
     "Version": "2012-10-17",
     "Statement": [
@@ -245,7 +245,6 @@ aws iam put-role-policy \
 
 ```bash
 aws iam list-role-policies --role-name $ROLE_NAME --profile $PROFILE                                                                                         
-
 ```
 
 ## Attach ECR Read-Only Policy
@@ -279,7 +278,7 @@ Expected (example for `ENV=prod`):
 ## Create Instance Profile + attach role
 
 ```bash
-PROFILE_NAME="mow-backend-ec2-${ENV}-profile"
+PROFILE_NAME="${PROJECT}-backend-ec2-${ENV}-profile"
 
 aws iam create-instance-profile \
   --instance-profile-name "$PROFILE_NAME" \
@@ -311,11 +310,11 @@ aws iam get-instance-profile \
 aws iam tag-instance-profile \
   --instance-profile-name "$PROFILE_NAME" \
   --tags \
-    Key=mow:project,Value=mow \
-    Key=mow:component,Value=backend \
-    Key=mow:environment,Value=${ENV} \
-    Key=mow:owner,Value=james \
-    Key=mow:managed-by,Value=manual \
+    Key=${PROJECT}:project,Value=${PROJECT} \
+    Key=${PROJECT}:component,Value=backend \
+    Key=${PROJECT}:environment,Value=${ENV} \
+    Key=${PROJECT}:owner,Value=james \
+    Key=${PROJECT}:managed-by,Value=manual \
     Key=Name,Value=${PROFILE_NAME} \
   --profile "$PROFILE"
 ```
@@ -324,11 +323,10 @@ aws iam tag-instance-profile \
 
 # 4. Create the Security Group
 
-Caddy and Let’s Encrypt require both HTTP (80) and HTTPS (443) for ACME validation.
-
+Caddy and Let's Encrypt require both HTTP (80) and HTTPS (443) for ACME validation.
 
 ```bash
-SG_NAME="mow-backend-ec2-${ENV}-web-sg"
+SG_NAME="${PROJECT}-backend-ec2-${ENV}-web-sg"
 
 REGION=us-east-1
 
@@ -343,7 +341,7 @@ echo $VPC_ID
 
 SG_ID=$(aws ec2 create-security-group \
   --group-name "$SG_NAME" \
-  --description "Web access for mow backend ${ENV}" \
+  --description "Web access for ${PROJECT} backend ${ENV}" \
   --vpc-id "$VPC_ID" \
   --profile "$PROFILE" \
   --query "GroupId" \
@@ -354,28 +352,28 @@ echo "Security Group ID: $SG_ID"
 
 ### Tag the Security Group
 
-After creating the Security Group, apply standard `mow:` tags for ownership, environment, and traceability.
+After creating the Security Group, apply standard `PROJECT:` tags for ownership, environment, and traceability.
 
 ```bash
 # Uses:
 #   ENV=stage|prod
 #   PROFILE=admin-cli-sso
 #   REGION=us-east-1
-#   SG_NAME="mow-backend-ec2-${ENV}-web-sg"
+#   SG_NAME="${PROJECT}-backend-ec2-${ENV}-web-sg"
 #   SG_ID (from the last step)
 
 aws ec2 create-tags \
   --resources "$SG_ID" \
   --tags \
-    Key=mow:project,Value=mow \
-    Key=mow:component,Value=backend \
-    Key=mow:environment,Value=${ENV} \
-    Key=mow:owner,Value=james \
-    Key=mow:managed-by,Value=manual \
+    Key=${PROJECT}:project,Value=${PROJECT} \
+    Key=${PROJECT}:component,Value=backend \
+    Key=${PROJECT}:environment,Value=${ENV} \
+    Key=${PROJECT}:owner,Value=james \
+    Key=${PROJECT}:managed-by,Value=manual \
     Key=Name,Value=${SG_NAME} \
   --region "$REGION" \
   --profile "$PROFILE"
-````
+```
 
 ### Allow Inbound Access
 
@@ -408,7 +406,7 @@ aws ec2 authorize-security-group-ingress \
 # 5. Create the Key Pair
 
 ```bash
-KEY_NAME="mow-backend-ec2-${ENV}-key"
+KEY_NAME="${PROJECT}-backend-ec2-${ENV}-key"
 
 aws ec2 create-key-pair \
   --key-name "$KEY_NAME" \
@@ -423,14 +421,14 @@ chmod 400 "${KEY_NAME}.pem"
 ### Tag the Key Pair
 
 EC2 Key Pairs **can be tagged**.  
-After creating the key, tag it with standard `mow:` tags so ownership and environment are clear.
+After creating the key, tag it with standard `PROJECT:` tags so ownership and environment are clear.
 
 ```bash
 # Uses:
 #   ENV=stage|prod
 #   PROFILE=admin-cli-sso
 #   REGION=us-east-1
-#   KEY_NAME="mow-backend-ec2-${ENV}-key"
+#   KEY_NAME="${PROJECT}-backend-ec2-${ENV}-key"
 
 # Look up Key Pair ID (required for tagging)
 KEYPAIR_ID=$(aws ec2 describe-key-pairs \
@@ -445,11 +443,11 @@ echo "KeyPair ID: $KEYPAIR_ID"
 aws ec2 create-tags \
   --resources "$KEYPAIR_ID" \
   --tags \
-    Key=mow:project,Value=mow \
-    Key=mow:component,Value=backend \
-    Key=mow:environment,Value=${ENV} \
-    Key=mow:owner,Value=james \
-    Key=mow:managed-by,Value=manual \
+    Key=${PROJECT}:project,Value=${PROJECT} \
+    Key=${PROJECT}:component,Value=backend \
+    Key=${PROJECT}:environment,Value=${ENV} \
+    Key=${PROJECT}:owner,Value=james \
+    Key=${PROJECT}:managed-by,Value=manual \
     Key=Name,Value=${KEY_NAME} \
   --region "$REGION" \
   --profile "$PROFILE"
@@ -477,22 +475,21 @@ Tag it:
 aws ec2 create-tags \
   --resources "$ALLOC" \
   --tags \
-    Key=mow:project,Value=mow \
-    Key=mow:component,Value=backend \
-    Key=mow:environment,Value=${ENV} \
-    Key=mow:owner,Value=james \
-    Key=mow:managed-by,Value=manual \
-    Key=mow:cost-center,Value=ops-aws-ec2 \
-    Key=Name,Value=mow-backend-ec2-${ENV}-eip \
+    Key=${PROJECT}:project,Value=${PROJECT} \
+    Key=${PROJECT}:component,Value=backend \
+    Key=${PROJECT}:environment,Value=${ENV} \
+    Key=${PROJECT}:owner,Value=james \
+    Key=${PROJECT}:managed-by,Value=manual \
+    Key=${PROJECT}:cost-center,Value=ops-aws-ec2 \
+    Key=Name,Value=${PROJECT}-backend-ec2-${ENV}-eip \
   --profile "$PROFILE"
 ```
 
 ---
 
-
 # 7. Add DNS A Records
 
-Before configuring Caddy + Let’s Encrypt, create **A records** that point your environment’s
+Before configuring Caddy + Let's Encrypt, create **A records** that point your environment's
 public Elastic IP (EIP) to your backend domain(s).
 
 ## Get the EIP Address
@@ -508,14 +505,14 @@ EIP=$(aws ec2 describe-addresses \
   --profile "$PROFILE")
 
 echo "$EIP"
-````
+```
 
 If you need to locate the EIP by tag instead:
 
 ```bash
 EIP=$(aws ec2 describe-addresses \
-  --filters "Name=tag:mow:environment,Values=${ENV}" \
-            "Name=tag:mow:component,Values=backend" \
+  --filters "Name=tag:${PROJECT}:environment,Values=${ENV}" \
+            "Name=tag:${PROJECT}:component,Values=backend" \
   --query "Addresses[0].PublicIp" \
   --output text \
   --region "$REGION" \
@@ -555,7 +552,6 @@ Once DNS propagates, the instance will be able to serve HTTPS via Caddy + LE.
 
 ---
 
-
 # 8. Create/Update Google Maps API Website Restrictions
 
 See: [Google Maps API Keys — Setup, Security & Environment Guide](./google_maps_api_key_guide.md)
@@ -576,15 +572,13 @@ Example:
 
 ---
 
-# 10. Upload + Tag env file into SSM
+# 10. Upload + tag env file into SSM
 
 The application environment configuration for this EC2 deployment is stored in **SSM Parameter Store** under:
 
 ```
-
-/mow/backend/<ENV>/*
-
-````
+/${PROJECT}/backend/<ENV>/*
+```
 
 This step uploads the `.env.<ENV>` file to SSM and applies standardized tags.  
 For general background + advanced usage, see:  
@@ -595,27 +589,29 @@ For general background + advanced usage, see:
 ## Upload env file to SSM
 
 We first define a small temporary tag file containing **dynamic / implementation-specific metadata**.  
-These tags are layered on top of the project’s shared tag definitions.
+These tags are layered on top of the project's shared tag definitions.
 
 ```bash
 EXTRA_TAGS="$(mktemp)"
 cat > "$EXTRA_TAGS" <<'JSON'
 [
-  {"Key":"mow:project","Value":"mow"},
-  {"Key":"mow:owner","Value":"james"},
-  {"Key":"mow:managed-by","Value":"manual"},
-  {"Key":"mow:repo","Value":"github.com/<your-org>/mow-backend"},
-  {"Key":"mow:version","Value":"backend@1.0.0"}
+  {"Key":"PROJECT:project","Value":"PROJECT"},
+  {"Key":"PROJECT:owner","Value":"james"},
+  {"Key":"PROJECT:managed-by","Value":"manual"},
+  {"Key":"PROJECT:repo","Value":"github.com/<your-org>/PROJECT-backend"},
+  {"Key":"PROJECT:version","Value":"backend@1.0.0"}
 ]
 JSON
-````
+```
+
+Replace `PROJECT` with your actual project name.
 
 Now seed SSM parameters from the `.env.<ENV>` file:
 
 ```bash
 ./aws/scripts/ssm-seed-from-env.sh \
   --region us-east-1 \
-  --project mow \
+  --project ${PROJECT} \
   --environment ${ENV} \
   --env-file .env.${ENV} \
   --print-keys \
@@ -625,13 +621,13 @@ Now seed SSM parameters from the `.env.<ENV>` file:
 
 This will:
 
-- Create or update parameters under `/mow/backend/<ENV>/...`
-- Apply `mow:*` tags + `Name` consistently
+- Create or update parameters under `/${PROJECT}/backend/<ENV>/...`
+- Apply `PROJECT:*` tags + `Name` consistently
 - Print the keys written to SSM
 - Merge in the ephemeral/dynamic tags from `EXTRA_TAGS`
 
 > **Note:**
-> `EXTRA_TAGS` is used because some values (e.g., `mow:owner`, `mow:version`) may change across workflows or implementations.
+> `EXTRA_TAGS` is used because some values (e.g., `PROJECT:owner`, `PROJECT:version`) may change across workflows or implementations.
 
 For more advanced workflows (multi-service envs, layering, bulk modification, CI/CD tagging), see:
 ➡ See: [AWS Systems Manager Parameter Store](./aws_ssm_parameter_store.md)
@@ -652,8 +648,8 @@ Create bucket:
 
 ```bash
 REGION="us-east-1"
-BUCKET="mow-bootstrap-artifacts-${REGION}"
-PROJECT_PATH="mow/backend/${ENV}"
+BUCKET="${PROJECT}-bootstrap-artifacts-${REGION}"
+PROJECT_PATH="${PROJECT}/backend/${ENV}"
 
 aws s3api create-bucket \
   --bucket "$BUCKET" \
@@ -666,21 +662,21 @@ Tag bucket:
 (replace <your-org> with the real GitHub org)
 
 ```bash
-REPO_URL="https://github.com/<your-org>/mow-backend"
+REPO_URL="https://github.com/<your-org>/${PROJECT}-backend"
 
 aws s3api put-bucket-tagging \
   --bucket "$BUCKET" \
   --tagging "{
     \"TagSet\": [
-      {\"Key\": \"Name\",            \"Value\": \"mow-backend-${ENV}-bootstrap\"},
-      {\"Key\": \"mow:project\",     \"Value\": \"mow\"},
-      {\"Key\": \"mow:component\",   \"Value\": \"backend\"},
-      {\"Key\": \"mow:environment\", \"Value\": \"${ENV}\"},
-      {\"Key\": \"mow:owner\",       \"Value\": \"james\"},
-      {\"Key\": \"mow:managed-by\",  \"Value\": \"manual\"},
-      {\"Key\": \"mow:cost-center\", \"Value\": \"ops-aws-s3\"},
-      {\"Key\": \"mow:repo\",        \"Value\": \"${REPO_URL}\"},
-      {\"Key\": \"mow:version\",     \"Value\": \"backend@1.0.0\"}
+      {\"Key\": \"Name\",            \"Value\": \"${PROJECT}-backend-${ENV}-bootstrap\"},
+      {\"Key\": \"${PROJECT}:project\",     \"Value\": \"${PROJECT}\"},
+      {\"Key\": \"${PROJECT}:component\",   \"Value\": \"backend\"},
+      {\"Key\": \"${PROJECT}:environment\", \"Value\": \"${ENV}\"},
+      {\"Key\": \"${PROJECT}:owner\",       \"Value\": \"james\"},
+      {\"Key\": \"${PROJECT}:managed-by\",  \"Value\": \"manual\"},
+      {\"Key\": \"${PROJECT}:cost-center\", \"Value\": \"ops-aws-s3\"},
+      {\"Key\": \"${PROJECT}:repo\",        \"Value\": \"${REPO_URL}\"},
+      {\"Key\": \"${PROJECT}:version\",     \"Value\": \"backend@1.0.0\"}
     ]
   }" \
   --profile "$PROFILE"
@@ -709,10 +705,10 @@ aws iam put-role-policy \
         \"Sid\": \"ListBucketPrefix\",
         \"Effect\": \"Allow\",
         \"Action\": [ \"s3:ListBucket\" ],
-        \"Resource\": \"arn:aws:s3:::mow-bootstrap-artifacts-us-east-1\",
+        \"Resource\": \"arn:aws:s3:::${PROJECT}-bootstrap-artifacts-us-east-1\",
         \"Condition\": {
           \"StringLike\": {
-            \"s3:prefix\": [ \"mow/backend/${ENV}/*\" ]
+            \"s3:prefix\": [ \"${PROJECT}/backend/${ENV}/*\" ]
           }
         }
       },
@@ -720,7 +716,7 @@ aws iam put-role-policy \
         \"Sid\": \"GetObjectsUnderPrefix\",
         \"Effect\": \"Allow\",
         \"Action\": [ \"s3:GetObject\" ],
-        \"Resource\": \"arn:aws:s3:::mow-bootstrap-artifacts-us-east-1/mow/backend/${ENV}/*\"
+        \"Resource\": \"arn:aws:s3:::${PROJECT}-bootstrap-artifacts-us-east-1/${PROJECT}/backend/${ENV}/*\"
       }
     ]
   }" \
@@ -743,13 +739,15 @@ Key features:
 * Tagged with `:<SHA>` + `:<ENV>`
 * Automatically creates ECR repos if missing
 * Supports selective image builds, dry-run mode, SHA override
-* Default moving tag = `stage` unless overridden via `--env prod`
+* Default environment = `stage` unless overridden via `--env prod`
+* Project name defaults to `mow` but can be customized via `--project`
 
 Examples:
 
 ```bash
 ./aws/scripts/build-and-push-ecr.sh --profile "$PROFILE"
 ./aws/scripts/build-and-push-ecr.sh --profile "$PROFILE" --env prod
+./aws/scripts/build-and-push-ecr.sh --profile "$PROFILE" --project myapp --env stage
 ./aws/scripts/build-and-push-ecr.sh --profile "$PROFILE" --images django,caddy
 ./aws/scripts/build-and-push-ecr.sh --profile "$PROFILE" --sha "$(git rev-parse HEAD)"
 ./aws/scripts/build-and-push-ecr.sh --profile "$PROFILE" --no-env-tag    # only :<SHA>
@@ -759,9 +757,10 @@ This will:
 
 * Build images for your backend services
 * Push images to:
-  `<account>.dkr.ecr.<region>.amazonaws.com/mow/backend/<ENV>/<image>:<SHA>`
-  plus optionally `:<ENV>` (moving tag)
+  `<account>.dkr.ecr.<region>.amazonaws.com/PROJECT/backend/ENV/SERVICE:<SHA>`
+  plus optionally `:ENV` (moving tag)
 * Maintain consistent repo structure across local + CI
+* Create ECR repositories with proper tagging if they don't exist
 
 ---
 
@@ -786,7 +785,7 @@ aws/scripts/apply-ecr-lifecycle.sh
 
 ✅ Features
 
-* Auto-discovers repos under `mow/backend/<ENV>/*`
+* Auto-discovers repos under `PROJECT/backend/<ENV>/*`
 * macOS + Linux compatible
 * `DRY_RUN=1` by default (no-op)
 * Clear output + safety checks
@@ -795,10 +794,10 @@ aws/scripts/apply-ecr-lifecycle.sh
 
 ```bash
 # Preview only (default)
-./aws/scripts/apply-ecr-lifecycle.sh --profile "$PROFILE" --region "$REGION" --env "$ENV"
+./aws/scripts/apply-ecr-lifecycle.sh --profile "$PROFILE" --region "$REGION" --env "$ENV" --project "$PROJECT"
 
 # Apply lifecycle policies
-DRY_RUN=0 ./aws/scripts/apply-ecr-lifecycle.sh --profile "$PROFILE" --region "$REGION" --env "$ENV"
+DRY_RUN=0 ./aws/scripts/apply-ecr-lifecycle.sh --profile "$PROFILE" --region "$REGION" --env "$ENV" --project "$PROJECT"
 ```
 
 Example:
@@ -808,12 +807,14 @@ Example:
 DRY_RUN=0 ./aws/scripts/apply-ecr-lifecycle.sh \
   --profile admin-cli-sso \
   --region us-east-1 \
+  --project mow \
   --env stage
 
 # Prod
 DRY_RUN=0 ./aws/scripts/apply-ecr-lifecycle.sh \
   --profile admin-cli-sso \
   --region us-east-1 \
+  --project mow \
   --env prod
 ```
 
@@ -879,14 +880,14 @@ INSTANCE_ID=$(aws ec2 run-instances \
     {
       \"ResourceType\":\"instance\",
       \"Tags\":[
-        {\"Key\":\"Name\",\"Value\":\"mow-backend-ec2-${ENV}\"},
-        {\"Key\":\"mow:project\",\"Value\":\"${PROJECT}\"},
-        {\"Key\":\"mow:component\",\"Value\":\"backend\"},
-        {\"Key\":\"mow:owner\",\"Value\":\"james\"},
-        {\"Key\":\"mow:managed-by\",\"Value\":\"manual\"},
-        {\"Key\":\"mow:cost-center\",\"Value\":\"ops-aws-ec2\"},
-        {\"Key\":\"mow:repo\",\"Value\":\"https://github.com/thecodejim/mow-backend\"},
-        {\"Key\":\"mow:environment\",\"Value\":\"${ENV}\"}
+        {\"Key\":\"Name\",\"Value\":\"${PROJECT}-backend-ec2-${ENV}\"},
+        {\"Key\":\"${PROJECT}:project\",\"Value\":\"${PROJECT}\"},
+        {\"Key\":\"${PROJECT}:component\",\"Value\":\"backend\"},
+        {\"Key\":\"${PROJECT}:owner\",\"Value\":\"james\"},
+        {\"Key\":\"${PROJECT}:managed-by\",\"Value\":\"manual\"},
+        {\"Key\":\"${PROJECT}:cost-center\",\"Value\":\"ops-aws-ec2\"},
+        {\"Key\":\"${PROJECT}:repo\",\"Value\":\"https://github.com/thecodejim/${PROJECT}-backend\"},
+        {\"Key\":\"${PROJECT}:environment\",\"Value\":\"${ENV}\"}
       ]
     }
   ]" \
@@ -922,33 +923,33 @@ DATA_VOL_ID=$(aws ec2 describe-instances \
 echo "ROOT_VOL_ID=$ROOT_VOL_ID"
 echo "DATA_VOL_ID=$DATA_VOL_ID"
 
-REPO_URL="github.com/<your-org>/mow-backend"
+REPO_URL="github.com/<your-org>/${PROJECT}-backend"
 
 aws ec2 create-tags \
   --resources "$ROOT_VOL_ID" \
   --tags \
-    Key=mow:project,Value=mow \
-    Key=mow:component,Value=backend \
-    Key=mow:owner,Value=james \
-    Key=mow:managed-by,Value=manual \
-    Key=mow:cost-center,Value=ops-aws-ec2 \
-    Key=mow:repo,Value="$REPO_URL" \
-    Key=mow:environment,Value="$ENV" \
-    Key=Name,Value="mow-backend-ec2-${ENV}-root" \
+    Key=${PROJECT}:project,Value=${PROJECT} \
+    Key=${PROJECT}:component,Value=backend \
+    Key=${PROJECT}:owner,Value=james \
+    Key=${PROJECT}:managed-by,Value=manual \
+    Key=${PROJECT}:cost-center,Value=ops-aws-ec2 \
+    Key=${PROJECT}:repo,Value="$REPO_URL" \
+    Key=${PROJECT}:environment,Value="$ENV" \
+    Key=Name,Value="${PROJECT}-backend-ec2-${ENV}-root" \
   --region "$REGION" \
   --profile "$PROFILE"
 
 aws ec2 create-tags \
   --resources "$DATA_VOL_ID" \
   --tags \
-    Key=mow:project,Value=mow \
-    Key=mow:component,Value=backend \
-    Key=mow:owner,Value=james \
-    Key=mow:managed-by,Value=manual \
-    Key=mow:cost-center,Value=ops-aws-ec2 \
-    Key=mow:repo,Value="$REPO_URL" \
-    Key=mow:environment,Value="$ENV" \
-    Key=Name,Value="mow-backend-ec2-${ENV}-postgres-data" \
+    Key=${PROJECT}:project,Value=${PROJECT} \
+    Key=${PROJECT}:component,Value=backend \
+    Key=${PROJECT}:owner,Value=james \
+    Key=${PROJECT}:managed-by,Value=manual \
+    Key=${PROJECT}:cost-center,Value=ops-aws-ec2 \
+    Key=${PROJECT}:repo,Value="$REPO_URL" \
+    Key=${PROJECT}:environment,Value="$ENV" \
+    Key=Name,Value="${PROJECT}-backend-ec2-${ENV}-postgres-data" \
   --region "$REGION" \
   --profile "$PROFILE"
 ```
@@ -966,12 +967,11 @@ aws ec2 associate-address \
   --profile "$PROFILE"
 ```
 
-
 # 14. Create EBS Snapshot Policy for Postgres Data (by Name tag)
 
 We use **Amazon Data Lifecycle Manager (DLM)** to snapshot the Postgres data volume daily.
 
-> We assume your Postgres data volume (`/dev/sdb`, 8 GB) is **already tagged** with a **Name** like `mow-backend-ec2-<ENV>-postgres-data`. The policy will target that **Name** tag.
+> We assume your Postgres data volume (`/dev/sdb`, 8 GB) is **already tagged** with a **Name** like `PROJECT-backend-ec2-<ENV>-postgres-data`. The policy will target that **Name** tag.
 
 ## Create DLM Default IAM Role
 
@@ -1012,8 +1012,9 @@ aws/scripts/apply-ebs-snapshot-policy.sh
   --profile "$PROFILE" \
   --region "$REGION" \
   --env "$ENV" \
+  --project "$PROJECT" \
   --target-tag-key Name \
-  --target-tag-value "mow-backend-ec2-${ENV}-postgres-data"
+  --target-tag-value "${PROJECT}-backend-ec2-${ENV}-postgres-data"
 ```
 
 **Apply policy:**
@@ -1023,8 +1024,9 @@ DRY_RUN=0 ./aws/scripts/apply-ebs-snapshot-policy.sh \
   --profile "$PROFILE" \
   --region "$REGION" \
   --env "$ENV" \
+  --project "$PROJECT" \
   --target-tag-key Name \
-  --target-tag-value "mow-backend-ec2-${ENV}-postgres-data"
+  --target-tag-value "${PROJECT}-backend-ec2-${ENV}-postgres-data"
 ```
 
 **Customize (optional):**
@@ -1035,8 +1037,9 @@ DRY_RUN=0 ./aws/scripts/apply-ebs-snapshot-policy.sh \
   --profile "$PROFILE" \
   --region "$REGION" \
   --env "$ENV" \
+  --project "$PROJECT" \
   --target-tag-key Name \
-  --target-tag-value "mow-backend-ec2-${ENV}-postgres-data" \
+  --target-tag-value "${PROJECT}-backend-ec2-${ENV}-postgres-data" \
   --retain 14 \
   --time 02:30
 ```
@@ -1047,7 +1050,7 @@ DRY_RUN=0 ./aws/scripts/apply-ebs-snapshot-policy.sh \
 * Schedules **daily** snapshots at the requested UTC time (default **03:00**)
 * Retains the **most recent N** snapshots (default **7**)
 * Copies volume tags to each snapshot (cost/ownership tracking intact)
-* Tags the policy itself with your standard mow tags (`mow:project`, `mow:environment`, `mow:repo`, `mow:version`, etc.)
+* Tags the policy itself with your standard PROJECT tags (`PROJECT:project`, `PROJECT:environment`, `PROJECT:repo`, `PROJECT:version`, etc.)
 
 > Tip: You can pass any tag key/value to the script if you prefer a different targeting tag later.
 
@@ -1155,7 +1158,7 @@ After >7 days (or manually create test snapshots), verify:
 
 | Symptom         | Likely Cause                             |
 |-----------------|------------------------------------------|
-| No snapshots    | Scheduled time hasn’t passed             |
+| No snapshots    | Scheduled time hasn't passed             |
 | No snapshots    | Wrong target tag                         |
 | No snapshots    | Role not created (`create-default-role`) |
 | Policy not seen | Wrong region                             |
@@ -1171,7 +1174,7 @@ Stage environment
 
 ```bash
 aws ec2 describe-instances \
-  --filters "Name=tag:mow:environment,Values=stage" \
+  --filters "Name=tag:${PROJECT}:environment,Values=stage" \
   --query "Reservations[].Instances[].{ID:InstanceId,State:State.Name,IP:PublicIpAddress,Name:Tags[?Key=='Name']|[0].Value}" \
   --region "$REGION" \
   --profile "$PROFILE" \
@@ -1182,7 +1185,7 @@ Prod environment
 
 ```bash
 aws ec2 describe-instances \
-  --filters "Name=tag:mow:environment,Values=prod" \
+  --filters "Name=tag:${PROJECT}:environment,Values=prod" \
   --query "Reservations[].Instances[].{ID:InstanceId,State:State.Name,IP:PublicIpAddress,Name:Tags[?Key=='Name']|[0].Value}" \
   --region "$REGION" \
   --profile "$PROFILE" \
@@ -1252,7 +1255,6 @@ Common issues:
 
 ---
 
-
 # 17. Cleanup (Optional)
 
 After deployment, you *may* remove your local bootstrap bundle and delete the uploaded S3 artifacts used only during EC2 bootstrap.
@@ -1266,7 +1268,7 @@ After deployment, you *may* remove your local bootstrap bundle and delete the up
 
 ```bash
 rm -f bootstrap-bundle.zip
-````
+```
 
 ---
 
@@ -1282,7 +1284,7 @@ aws s3 rm \
 ```
 
 > This keeps the bucket itself but removes the uploaded bundle(s) under:
-> `s3://mow-bootstrap-artifacts-us-east-1/mow/backend/<env>/`
+> `s3://PROJECT-bootstrap-artifacts-us-east-1/PROJECT/backend/<env>/`
 
 ---
 
