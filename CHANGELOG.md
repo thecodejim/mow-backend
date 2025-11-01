@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/thecodejim/mow-backend/compare/v0.4.0...v0.5.0) (2025-11-01)
+
+
+### Features
+
+* test automated prerelease workflow 2 ([98ebc89](https://github.com/thecodejim/mow-backend/commit/98ebc89796d33fa971230bd3067b21b3376b4911))
+
 ## [0.4.0](https://github.com/thecodejim/mow-backend/compare/v0.3.0...v0.4.0) (2025-11-01)
 
 
