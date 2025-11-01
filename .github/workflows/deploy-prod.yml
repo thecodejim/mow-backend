@@ -65,6 +65,16 @@ jobs:
           role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/${{ vars.PROJECT }}-backend-deploy-${{ env.ENVIRONMENT }}-gha-deployer
           aws-region: ${{ env.AWS_REGION }}
 
+      - name: Package bootstrap bundle
+        run: zip -j bootstrap-bundle.zip docker-compose.base.yml docker-compose.prod.yml docker-compose.deploy.yml aws/scripts/ssm-to-env.sh
+
+      - name: Upload bootstrap bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: bootstrap-bundle-${{ env.ENVIRONMENT }}
+          path: bootstrap-bundle.zip
+          retention-days: 1
+
       - name: Send SSM Run Command
         id: ssm
         env:
