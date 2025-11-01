@@ -25,6 +25,7 @@ jobs:
         uses: google-github-actions/release-please-action@v4
         id: release
         with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
           # Release type - determines how versions are calculated
           release-type: simple
           # Package name for releases
