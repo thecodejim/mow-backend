@@ -175,7 +175,7 @@ jobs:
             echo "ERROR: Missing or non-executable $APP_DIR/ssm-to-env.sh" >&2
             exit 1
           fi
-          sudo -u ubuntu "$APP_DIR/ssm-to-env.sh" - "$REGION" "$PROJECT" "$ENVIRONMENT" "$APP_DIR/.env"
+          sudo -u ubuntu "$APP_DIR/ssm-to-env.sh" --region "$REGION" --project "$PROJECT" --environment "$ENVIRONMENT" --out-file "$APP_DIR/.env"
           
           # ECR auth
           ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text)"
