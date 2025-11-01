@@ -1,95 +1,105 @@
-# AWS EC2 Deploy from Github Actions
+# GitHub Actions Deployment Setup
 
-This guide walks you through setting up **GitHub Actions** to build, push, and deploy Docker images for the **mow backend (stage environment)** using **AWS ECR** and **AWS SSM RunCommand**.
+This guide walks you through setting up **GitHub Actions** to build, push, and deploy Docker images using **AWS ECR** and **AWS SSM RunCommand** with a single-branch deployment strategy.
+
+## Deployment Strategy Overview
+
+- **Single Branch**: All work happens on `main`
+- **Build on Push**: Every push to `main` builds and pushes images to both `stage` and `prod` ECR repositories
+- **Deploy by Release Type**:
+  - **Pre-release** → Deploy to `stage` environment
+  - **Release** → Deploy to `prod` environment
+- **SHA-based Deployment**: Uses git commit SHA to ensure exact code deployment
 
 ---
 
-## 1.️ Repository Setup
+## Prerequisites
 
-### 1.1 Branch rules
-- Enable **Require linear history** (no merge commits).
-- Protect the `main` branch from direct pushes.
-- Leave “Restrict who can push” unchecked (that’s an Enterprise-only feature).
+Before starting, ensure you have:
 
-### 1.2 GitHub Environment
+- Working AWS CLI with appropriate permissions
+- Backend repository with Docker Compose files
+- EC2 instances already deployed using the [manual deployment guide](aws-ec2-manual-deployment.md)
+- ECR repositories created during manual deployment
 
-In your repo:
-> **Settings → Environments → stage**
+---
 
-Add a single **variable**:
+## 1. Repository Setup
 
-| Name             | Value                  | Type     | Notes                                     |
-|------------------|------------------------|----------|-------------------------------------------|
-| `AWS_ACCOUNT_ID` | `<your_aws_account_id` | Variable | AWS account IDs aren’t considered secrets |
+### 1.1 Branch Protection
+- Enable **Require linear history** (no merge commits)
+- Protect the `main` branch from direct pushes
+- Leave "Restrict who can push" unchecked (Enterprise-only feature)
 
-You don’t need signed commits or required reviewers.
+### 1.2 GitHub Environments
+
+Create **two environments** in your repository:
+
+> **Settings → Environments**
+
+#### Stage Environment
+Create environment: `stage`
+
+Add these **variables**:
+
+| Name             | Value                      | Type     | Notes                                     |
+|------------------|----------------------------|----------|-------------------------------------------|
+| `AWS_ACCOUNT_ID` | `<your_aws_account_id>`    | Variable | AWS account IDs aren't considered secrets |
+| `AWS_REGION`     | `us-east-1`                | Variable | Your AWS region                           |
+| `PROJECT`        | `mow`                      | Variable | Your project name                         |
+
+#### Production Environment  
+Create environment: `prod`
+
+Add the **same variables** as stage:
+
+| Name             | Value                      | Type     | Notes                                     |
+|------------------|----------------------------|----------|-------------------------------------------|
+| `AWS_ACCOUNT_ID` | `<your_aws_account_id>`    | Variable | AWS account IDs aren't considered secrets |
+| `AWS_REGION`     | `us-east-1`                | Variable | Your AWS region                           |
+| `PROJECT`        | `mow`                      | Variable | Your project name                         |
 
 ---
 
 ## 2. AWS Setup
 
-### 2.1 Environment variables
+### 2.1 Environment Variables
 
-Run these once from your local machine (macOS example):
+Set these variables for use throughout the setup:
 
 ```bash
-PROFILE=admin-cli-sso
-REGION=us-east-1
-ENV=stage
+PROFILE="admin-cli-sso"
+REGION="us-east-1"
+PROJECT="mow"
+REPO="github.com/your-org/your-repo-name"  # Replace with your actual repo
 ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text --profile "$PROFILE")
 ```
 
-### 2.2 Create ECR repositories
+### 2.2 Verify ECR Repositories
+
+The ECR repositories should already exist from the manual deployment. Verify they're present:
 
 ```bash
-PROJECT_TAGS=(
-  "Key=mow:project,Value=mow"
-  "Key=mow:component,Value=backend"
-  "Key=mow:environment,Value=${ENV}"
-  "Key=mow:owner,Value=james"
-  "Key=mow:managed-by,Value=gh-actions"
-  "Key=mow:cost-center,Value=ops-aws-ec2"
-  "Key=mow:repo,Value=github.com/your-org/mow-backend"
-)
-
-REPOS=(django supercronic mkdocs caddy postgres otelcol prometheus loki tempo grafana postgres-exporter)
-
-for repo in "${REPOS[@]}"; do
-  aws ecr create-repository \
-    --repository-name "mow/backend/${ENV}/${repo}" \
-    --image-scanning-configuration scanOnPush=true \
-    --image-tag-mutability MUTABLE \
-    --region "$REGION" \
-    --profile "$PROFILE" >/dev/null 2>&1 || true
-
-  TAGS=(
-    "${PROJECT_TAGS[@]}"
-    "Key=Name,Value=mow-backend-ecr-${ENV}-${repo}"
-    "Key=mow:service,Value=${repo}"
-  )
-
-  aws ecr tag-resource \
-    --resource-arn "arn:aws:ecr:${REGION}:${ACCOUNT_ID}:repository/mow/backend/${ENV}/${repo}" \
-    --tags "${TAGS[@]}" \
-    --region "$REGION" \
-    --profile "$PROFILE"
-done
+# List ECR repositories for both environments
+aws ecr describe-repositories \
+  --repository-names \
+    "${PROJECT}/backend/stage/django" \
+    "${PROJECT}/backend/stage/caddy" \
+    "${PROJECT}/backend/prod/django" \
+    "${PROJECT}/backend/prod/caddy" \
+  --region "$REGION" \
+  --profile "$PROFILE" \
+  --output table
 ```
 
----
+If any repositories are missing, they'll be created automatically when the build workflow runs.
 
-### 2.3 Configure GitHub OIDC trust (once per AWS account)
+### 2.3 Configure GitHub OIDC Trust
+
+!!! note "One-time Setup"
+    This step is done once per AWS account. If you've already set up GitHub Actions OIDC for other projects, you can skip this step.
 
 Get the GitHub Actions thumbprint:
-
-```bash
-echo | \
-openssl s_client -servername token.actions.githubusercontent.com \
-  -connect token.actions.githubusercontent.com:443 2>/dev/null \
-| openssl x509 -fingerprint -noout -sha1
-```
-
-Then create the OIDC provider:
 
 ```bash
 THUMBPRINT=$(echo | openssl s_client -servername token.actions.githubusercontent.com \
@@ -105,16 +115,14 @@ aws iam create-open-id-connect-provider \
   --profile "$PROFILE"
 ```
 
----
+If you get an "EntityAlreadyExists" error, that's fine - the provider already exists.
 
-### 2.4 Create the GitHub Actions deploy role
+### 2.4 Create GitHub Actions Deploy Roles
 
-#### Trust policy (`/tmp/gh-oidc-trust.json`)
-
-Replace your org/repo and environment:
+Create trust policy template:
 
 ```bash
-cat <<'EOF' > /tmp/gh-oidc-trust.json
+cat <<EOF > /tmp/gh-oidc-trust-template.json
 {
   "Version": "2012-10-17",
   "Statement": [
@@ -125,7 +133,7 @@ cat <<'EOF' > /tmp/gh-oidc-trust.json
       "Condition": {
         "StringEquals": {
           "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
-          "token.actions.githubusercontent.com:sub": "repo:your-org/mow-backend:environment:stage"
+          "token.actions.githubusercontent.com:sub": "repo:<REPO>:environment:<ENVIRONMENT>"
         }
       }
     }
@@ -134,27 +142,10 @@ cat <<'EOF' > /tmp/gh-oidc-trust.json
 EOF
 ```
 
-Then replace ACCOUNT_ID:
-
-> ```bash
-> sed -i '' "s/ACCOUNT_ID/$ACCOUNT_ID/g" /tmp/gh-oidc-trust.json
-> ```
-
-Create the role:
+Create permissions policy template:
 
 ```bash
-aws iam create-role \
-  --role-name mow-backend-deploy-stage-gha-deployer \
-  --assume-role-policy-document file:///tmp/gh-oidc-trust.json \
-  --profile "$PROFILE"
-```
-
----
-
-#### Permissions policy (`/tmp/gh-deploy-policy.json`)
-
-```bash
-cat <<'EOF' > /tmp/gh-deploy-policy.json
+cat <<EOF > /tmp/gh-deploy-policy-template.json
 {
   "Version": "2012-10-17",
   "Statement": [
@@ -181,19 +172,19 @@ cat <<'EOF' > /tmp/gh-deploy-policy.json
       "Effect": "Allow",
       "Action": "ssm:SendCommand",
       "Resource": [
-        "arn:aws:ssm:${REGION}::document/AWS-RunShellScript",
-        "arn:aws:ssm:${REGION}:${ACCOUNT_ID}:document/*"
+        "arn:aws:ssm:<REGION>::document/AWS-RunShellScript",
+        "arn:aws:ssm:<REGION>:<ACCOUNT_ID>:document/*"
       ]
     },
     {
       "Sid": "SendCommandToTaggedInstances",
       "Effect": "Allow",
       "Action": "ssm:SendCommand",
-      "Resource": "arn:aws:ec2:${REGION}:${ACCOUNT_ID}:instance/*",
+      "Resource": "arn:aws:ec2:<REGION>:<ACCOUNT_ID>:instance/*",
       "Condition": {
         "StringEquals": {
-          "ssm:resourceTag/mow:component": "backend",
-          "ssm:resourceTag/mow:environment": "stage"
+          "ssm:resourceTag/<PROJECT>:component": "backend",
+          "ssm:resourceTag/<PROJECT>:environment": "<ENVIRONMENT>"
         }
       }
     },
@@ -212,204 +203,324 @@ cat <<'EOF' > /tmp/gh-deploy-policy.json
 EOF
 ```
 
-Attach it:
+Create roles for both environments:
 
 ```bash
-aws iam put-role-policy \
-  --role-name mow-backend-deploy-stage-gha-deployer \
-  --policy-name gha-ecr-ssm-deploy \
-  --policy-document file:///tmp/gh-deploy-policy.json \
+for ENV in stage prod; do
+  # Create trust policy for this environment
+  sed "s/<ACCOUNT_ID>/$ACCOUNT_ID/g; s|<REPO>|$REPO|g; s/<ENVIRONMENT>/$ENV/g" \
+    /tmp/gh-oidc-trust-template.json > "/tmp/gh-oidc-trust-$ENV.json"
+  
+  # Create permissions policy for this environment  
+  sed "s/<REGION>/$REGION/g; s/<ACCOUNT_ID>/$ACCOUNT_ID/g; s/<PROJECT>/$PROJECT/g; s/<ENVIRONMENT>/$ENV/g" \
+    /tmp/gh-deploy-policy-template.json > "/tmp/gh-deploy-policy-$ENV.json"
+  
+  # Create the role
+  aws iam create-role \
+    --role-name "${PROJECT}-backend-deploy-${ENV}-gha-deployer" \
+    --assume-role-policy-document "file:///tmp/gh-oidc-trust-${ENV}.json" \
+    --profile "$PROFILE"
+  
+  # Attach the policy
+  aws iam put-role-policy \
+    --role-name "${PROJECT}-backend-deploy-${ENV}-gha-deployer" \
+    --policy-name gha-ecr-ssm-deploy \
+    --policy-document "file:///tmp/gh-deploy-policy-${ENV}.json" \
+    --profile "$PROFILE"
+done
+```
+
+If you get "EntityAlreadyExists" errors, delete the existing roles first:
+
+```bash
+# For each environment, delete existing roles
+for ENV in stage prod; do
+  aws iam delete-role-policy \
+    --role-name "${PROJECT}-backend-deploy-${ENV}-gha-deployer" \
+    --policy-name gha-ecr-ssm-deploy \
+    --profile "$PROFILE" || true
+    
+  aws iam delete-role \
+    --role-name "${PROJECT}-backend-deploy-${ENV}-gha-deployer" \
+    --profile "$PROFILE" || true
+done
+```
+
+### 2.5 Verify EC2 Instance Permissions
+
+Your EC2 instances should already have the required permissions from the manual deployment. Verify they include:
+
+**Required Managed Policies:**
+- `AmazonEC2ContainerRegistryReadOnly` (should already be attached)
+- `AmazonSSMManagedInstanceCore` (add if missing)
+
+Check current policies:
+
+```bash
+# Replace with your actual instance role name
+INSTANCE_ROLE_NAME="${PROJECT}-backend-ec2-stage-role"  # or prod
+
+aws iam list-attached-role-policies \
+  --role-name "$INSTANCE_ROLE_NAME" \
   --profile "$PROFILE"
 ```
 
----
-
-## 3. EC2 Instance Requirements
-
-Your EC2 instance needs an IAM role that can:
-
-1. **Register and communicate with AWS Systems Manager (SSM)**  
-   → via the managed policy: `AmazonSSMManagedInstanceCore`
-2. **Pull container images from ECR**  
-   → via the managed policy: `AmazonEC2ContainerRegistryReadOnly`
-
-These are AWS-managed policies — no custom JSON needed.
-
----
-
-### Attach required policies to the instance role
-
-Assuming your EC2 instance profile/role is named:
-
-```
-mow-backend-ec2-stage
-```
-
-(this should have already been done in the manual deployment: [aws_ec2_manual_deploy](aws_ec2_manual_deploy.md)
-
-Run the following commands:
+If `AmazonSSMManagedInstanceCore` is missing, add it:
 
 ```bash
-PROFILE=admin-cli-sso
-REGION=us-east-1
-ROLE_NAME=mow-backend-ec2-stage
-
-# Attach ECR read-only permissions
+# For stage
 aws iam attach-role-policy \
-  --role-name "$ROLE_NAME" \
-  --policy-arn arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly \
+  --role-name "${PROJECT}-backend-ec2-stage-role" \
+  --policy-arn arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore \
   --profile "$PROFILE"
 
-# Attach SSM core permissions
+# For prod  
 aws iam attach-role-policy \
-  --role-name "$ROLE_NAME" \
+  --role-name "${PROJECT}-backend-ec2-prod-role" \
   --policy-arn arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore \
   --profile "$PROFILE"
 ```
 
-Verify that both are attached:
+### 2.6 Verify EC2 Instance Tags
+
+Your instances must be tagged correctly for SSM targeting:
+
+**Stage Instance Tags:**
+| Key                | Value   |
+| ------------------ | ------- |
+| `mow:component`    | backend |
+| `mow:environment`  | stage   |
+
+**Production Instance Tags:**  
+| Key                | Value   |
+| ------------------ | ------- |
+| `mow:component`    | backend |
+| `mow:environment`  | prod    |
+
+Check instance tags:
 
 ```bash
-aws iam list-attached-role-policies \
-  --role-name "$ROLE_NAME" \
-  --profile "$PROFILE"
+# List instances by environment
+aws ec2 describe-instances \
+  --filters "Name=tag:${PROJECT}:environment,Values=stage" \
+  --query "Reservations[].Instances[].{ID:InstanceId,State:State.Name,Tags:Tags}" \
+  --region "$REGION" \
+  --profile "$PROFILE" \
+  --output table
 ```
 
 ---
 
-### Required EC2 Tags
+## 3. GitHub Actions Workflows
 
-Your instance **must** be tagged so that the GitHub Actions SSM Run Command can target it automatically:
+### 3.1 Workflow Structure
 
-| Key             | Value   |
-| --------------- | ------- |
-| mow:component   | backend |
-| mow:environment | stage   |
+The deployment uses three workflow files in `.github/workflows/`:
 
-Check your tags:
+1. **`build-images.yml`** - Builds and pushes images on every push to main
+2. **`deploy-stage.yml`** - Deploys to stage on pre-releases
+3. **`deploy-prod.yml`** - Deploys to production on releases
 
-```bash
-aws ec2 describe-tags \
-  --filters "Name=resource-type,Values=instance" \
-  "Name=resource-id,Values=<your-instance-id>" \
-  --profile "$PROFILE"
-```
+### 3.2 Docker Compose Deploy Configuration
 
-These tags allow the SSM Run Command in your GitHub workflow to automatically select this instance for deploys.
-
----
-
-## 4. Docker Compose Deploy File
-
-`docker-compose.deploy.yml` (on the EC2 box):
+The `docker-compose.deploy.yml` file uses environment variables for flexible deployments:
 
 ```yaml
 services:
   django:
-    image: ${ECR_URI}/mow/backend/stage/django:stage
-  supercronic:
-    image: ${ECR_URI}/mow/backend/stage/supercronic:stage
-  mkdocs:
-    image: ${ECR_URI}/mow/backend/stage/mkdocs:stage
-  caddy:
-    image: ${ECR_URI}/mow/backend/stage/caddy:stage
-  postgres:
-    image: ${ECR_URI}/mow/backend/stage/postgres:stage
-  otelcol:
-    image: ${ECR_URI}/mow/backend/stage/otelcol:stage
-  prometheus:
-    image: ${ECR_URI}/mow/backend/stage/prometheus:stage
-  loki:
-    image: ${ECR_URI}/mow/backend/stage/loki:stage
-  tempo:
-    image: ${ECR_URI}/mow/backend/stage/tempo:stage
-  grafana:
-    image: ${ECR_URI}/mow/backend/stage/grafana:stage
-  postgres-exporter:
-    image: ${ECR_URI}/mow/backend/stage/postgres-exporter:stage
+    image: ${ECR_URI}/${PROJECT}/backend/${ENVIRONMENT}/django:${DEPLOY_TAG}
+  # ... other services follow the same pattern
 ```
 
-This keeps deploys “image-only” (no repo checkout on the box) while the **base** compose retains volumes/networks.
+Key variables:
+- `ECR_URI`: Computed from AWS account ID and region
+- `PROJECT`: From GitHub environment variables  
+- `ENVIRONMENT`: Set by deployment workflow (`stage` or `prod`)
+- `DEPLOY_TAG`: Set to the commit SHA being deployed
 
 ---
 
-## 5. GitHub Actions Workflow
+## 4. Deployment Process
 
-The entire automation is committed as:
+### 4.1 Development Workflow
 
-```
-.github/workflows/deploy-stage.yml
-```
+1. **Develop and push** changes to `main`
+2. **GitHub Actions automatically**:
+   - Builds multi-platform Docker images
+   - Pushes to both stage and prod ECR repositories
+   - Tags with commit SHA and environment names
 
-It:
+### 4.2 Stage Deployment
 
-* Builds **multi-arch** (amd64 + arm64) Docker images for **django**, **supercronic**, **mkdocs**, and the baked-config infra images (**caddy**, **postgres**, **otelcol**, **prometheus**, **loki**, **tempo**, **grafana**, **postgres-exporter**).
-* Pushes each to ECR under `:SHA` and `:stage` tags.
-* Bundles the Compose files as a **workflow artifact** that the instance downloads via SSM (using the built-in `GITHUB_TOKEN`).
-* Uses OIDC to assume the deploy role.
-* Runs an **SSM Run Command** that:
+1. **Create a pre-release** on GitHub:
+   - Go to **Releases** → **Create a new release**
+   - **Tag**: Create a new tag (e.g., `v1.0.0`, `v1.2.3-hotfix`)
+   - **Target**: Select the latest commit on main
+   - **Title**: Descriptive release title
+   - **☑️ Set as a pre-release** (this is key!)
+   - **Publish release**
 
-  * Refreshes `.env` from SSM
-  * Downloads and extracts the compose bundle
-  * Logs into ECR and pulls updated images
-  * Runs migrations + collectstatic
-  * Restarts containers
+2. **Automatic deployment**:
+   - Pre-release triggers the stage deploy workflow
+   - Workflow resolves git tag to commit SHA
+   - Deploys images tagged with that SHA from stage ECR repos
 
-You can view or edit this file in-repo as needed.
+### 4.3 Production Deployment
+
+1. **Create a release** on GitHub:
+   - Same process as stage, but **do not** check "Set as a pre-release"
+   - Leave it as a regular release
+
+2. **Automatic deployment**:
+   - Release triggers the production deploy workflow
+   - Deploys the same SHA to production environment
+
+### 4.4 Manual Deployment
+
+Both workflows support manual triggering:
+
+1. Go to **Actions** → Select deploy workflow
+2. **Run workflow** → Enter the git tag to deploy
+3. Workflow runs with the specified tag
 
 ---
 
-## 6. Verifying Deployments
+## 5. SHA-Based Deployment Explained
 
-### 6.1 Confirm SSM Command ran
-
-To see the last SSM command and its result:
+When you create a release with tag `v1.2.3`, the deploy workflow:
 
 ```bash
-aws ssm list-commands --region us-east-1 --max-items 5
-aws ssm list-command-invocations --command-id <command-id> --details
+# Resolves the git tag to its commit SHA
+SHA=$(git rev-list -n 1 "v1.2.3")  # → abc123def456
+
+# Sets DEPLOY_TAG to use that specific SHA
+export DEPLOY_TAG="abc123def456"
+
+# Docker Compose pulls exact images
+# e.g., mow/backend/stage/django:abc123def456
 ```
 
-### 6.2 SSH in and inspect logs
+This ensures you deploy exactly the code that was tagged, using images that definitely exist since the build workflow creates them with SHA tags.
+
+---
+
+## 6. Verification and Debugging
+
+### 6.1 Verify GitHub Actions
+
+Check that workflows are properly configured:
+
+1. **Go to Actions tab** in your repository
+2. **Look for three workflows**:
+   - "Build & Push Images"
+   - "Deploy to Stage"  
+   - "Deploy to Production"
+
+### 6.2 Test Build Workflow
+
+Push a small change to main and verify:
+
+1. **Build workflow triggers** automatically
+2. **Matrix strategy** builds for both stage and prod
+3. **Images are pushed** to ECR with SHA and environment tags
+
+### 6.3 Test Stage Deployment
+
+1. **Create a pre-release** following the process above
+2. **Monitor the deploy workflow** in the Actions tab
+3. **Check SSM command execution**:
 
 ```bash
-# View the agent log
-sudo tail -n 100 /var/log/amazon/ssm/amazon-ssm-agent.log
+# List recent SSM commands
+aws ssm list-commands --region "$REGION" --profile "$PROFILE" --max-items 5
 
-# View the command’s stdout/stderr
-cd /var/lib/amazon/ssm/<instance-id>/
-sudo find . -name stdout -o -name stderr | tail
-sudo less <path-to>/stdout
-sudo less <path-to>/stderr
+# Check command status
+aws ssm list-command-invocations \
+  --command-id <COMMAND_ID> \
+  --details \
+  --profile "$PROFILE"
 ```
 
-### 6.3 Check Docker container activity
+### 6.4 Verify Deployment on EC2
+
+SSH into your instance and check:
 
 ```bash
-# 1) See container start times (sort newest first)
-docker ps --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}' --no-trunc | sort -rk3
+# Check running containers
+docker ps
 
-# 2) Exact start timestamps
+# Check container start times (should be recent)
 docker inspect -f '{{.Name}} -> {{.State.StartedAt}}' $(docker ps -q) | sort
+
+# Check docker compose status
+cd /opt/app
+docker compose ps
+
+# Check application logs
+docker compose logs --tail=20 django
 ```
 
-If containers show new start times and the images match `:stage`, your deploy succeeded.
+### 6.5 Common Issues and Solutions
+
+| Issue | Solution |
+|-------|----------|
+| Role assumption fails | Check OIDC trust policy repo name matches exactly |
+| SSM command not found | Verify instance tags and SSM agent running |
+| Image pull fails | Ensure ECR repositories exist and images were built |
+| Environment variables missing | Check SSM Parameter Store configuration |
 
 ---
 
-## 7. Rollbacks
+## 7. Rollback Process
 
-Since the workflow tags both `:SHA` and `:stage`, rollbacks are easy:
+Since images are tagged with commit SHAs, rollbacks are straightforward:
 
-```bash
-aws ecr batch-get-image \
-  --repository-name mow/backend/stage/django \
-  --image-ids imageTag=<previous-sha> \
-  --query 'images[0].imageId.imageDigest' --output text
-# then retag as stage using aws ecr put-image
-```
+1. **Find the previous working release** in your GitHub releases
+2. **Create a new release** with a new tag pointing to the old commit
+3. **Deploy as normal** - the workflow will use the older commit's images
+
+Alternatively, use manual workflow dispatch with the previous tag.
 
 ---
 
-✅ **You’re done!**
-Merging to `main` now builds, pushes, and deploys all backend images (including infra) to your **stage** EC2 automatically, without checking out the repo on the instance.
+## 8. Security Considerations
+
+- **OIDC tokens** are short-lived and scoped to specific repositories
+- **IAM roles** use least-privilege permissions
+- **ECR repositories** are environment-isolated
+- **SSM commands** target only properly tagged instances
+- **GitHub tokens** have limited scope and automatic expiration
+
+---
+
+## 9. Monitoring and Observability
+
+### 9.1 GitHub Actions
+
+- Monitor workflow runs in the Actions tab
+- Set up notifications for workflow failures
+- Review deployment history through release tags
+
+### 9.2 AWS CloudWatch
+
+- SSM command execution logs
+- EC2 instance system logs
+- Application logs via Docker logging driver
+
+### 9.3 Application Monitoring
+
+The deployed stack includes Grafana, Prometheus, and other observability tools configured through the base Docker Compose setup.
+
+---
+
+## Conclusion
+
+This GitHub Actions setup provides:
+
+- **Automated builds** on every commit
+- **Environment isolation** through separate ECR repositories  
+- **Safe deployments** using SHA-based image tagging
+- **Flexible release management** through GitHub releases
+- **Infrastructure as Code** approach to CI/CD
+
+The deployment process scales well and provides clear traceability from git commits to deployed applications.
