@@ -231,7 +231,6 @@ jobs:
 
       - name: Run Django tests
         run: |
-          # Run tests using the same pattern as your makefile
           docker compose -f docker-compose.base.yml -f docker-compose.dev.yml run \
             --rm \
             --no-deps \
@@ -241,31 +240,11 @@ jobs:
             django \
             python manage.py test --verbosity=2
 
-      - name: Run Django tests with coverage (optional)
-        if: success()
-        run: |
-          # Run with coverage if you have it configured
-          docker compose -f docker-compose.base.yml -f docker-compose.dev.yml run \
-            --rm \
-            --no-deps \
-            --entrypoint "" \
-            -w /app \
-            -e DJANGO_SETTINGS_MODULE=mow.settings.test \
-            django \
-            bash -c "coverage run --source='.' manage.py test && coverage report && coverage xml"
-
       - name: Cleanup
         if: always()
         run: |
-          # Clean up containers
           docker compose -f docker-compose.base.yml -f docker-compose.dev.yml down -v
 
-      - name: Upload coverage (optional)
-        if: success()
-        uses: codecov/codecov-action@v3
-        with:
-          file: ./django/src/coverage.xml
-          flags: unittests
   quality-gate-summary:
     name: Quality Gate Summary
     runs-on: ubuntu-24.04
