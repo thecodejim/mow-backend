@@ -195,3 +195,92 @@ jobs:
           echo "  Features: $feat_count"
           echo "  Fixes/improvements: $fix_count"  
           echo "  Other: $other_count"
+  test-django:
+    name: Run Django Tests
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up test environment
+        run: |
+          # Copy the dev example env and modify for testing
+          cp env.dev.example .env
+          
+          # Override specific values for CI testing
+          cat >> .env << EOF
+          
+          # CI-specific overrides
+          POSTGRES_DB=test_db
+          POSTGRES_USER=postgres
+          POSTGRES_PASSWORD=postgres
+          DJANGO_SETTINGS_MODULE=mow.settings.test
+          DEBUG=False
+          SECRET_KEY=test-secret-key-for-ci-only
+          HEALTH_CHECK_TOKEN=test-token
+          EOF
+
+      - name: Start dependencies (postgres & redis)
+        run: |
+          # Start only the dependencies needed for testing
+          docker compose -f docker-compose.base.yml -f docker-compose.dev.yml up -d postgres redis
+          
+          # Wait for services to be healthy
+          timeout 60 bash -c 'until docker compose -f docker-compose.base.yml -f docker-compose.dev.yml ps postgres | grep -q "healthy"; do sleep 2; done'
+          timeout 60 bash -c 'until docker compose -f docker-compose.base.yml -f docker-compose.dev.yml ps redis | grep -q "healthy"; do sleep 2; done'
+
+      - name: Run Django tests
+        run: |
+          # Run tests using the same pattern as your makefile
+          docker compose -f docker-compose.base.yml -f docker-compose.dev.yml run \
+            --rm \
+            --no-deps \
+            --entrypoint "" \
+            -w /app \
+            -e DJANGO_SETTINGS_MODULE=mow.settings.test \
+            django \
+            python manage.py test --verbosity=2
+
+      - name: Run Django tests with coverage (optional)
+        if: success()
+        run: |
+          # Run with coverage if you have it configured
+          docker compose -f docker-compose.base.yml -f docker-compose.dev.yml run \
+            --rm \
+            --no-deps \
+            --entrypoint "" \
+            -w /app \
+            -e DJANGO_SETTINGS_MODULE=mow.settings.test \
+            django \
+            bash -c "coverage run --source='.' manage.py test && coverage report && coverage xml"
+
+      - name: Cleanup
+        if: always()
+        run: |
+          # Clean up containers
+          docker compose -f docker-compose.base.yml -f docker-compose.dev.yml down -v
+
+      - name: Upload coverage (optional)
+        if: success()
+        uses: codecov/codecov-action@v3
+        with:
+          file: ./django/src/coverage.xml
+          flags: unittests
+  quality-gate-summary:
+    name: Quality Gate Summary
+    runs-on: ubuntu-24.04
+    needs: [ validate-commits, test-django ]
+    if: always()
+    steps:
+      - name: Check all jobs passed
+        run: |
+          if [ "${{ needs.validate-commits.result }}" != "success" ] || [ "${{ needs.test-django.result }}" != "success" ]; then
+            echo "❌ One or more quality gate checks failed"
+            echo "Commit validation: ${{ needs.validate-commits.result }}"
+            echo "Django tests: ${{ needs.test-django.result }}"
+            exit 1
+          else
+            echo "✅ All quality gate checks passed!"
+            echo "✓ Conventional commits validated"
+            echo "✓ Django tests passed"
+          fi
