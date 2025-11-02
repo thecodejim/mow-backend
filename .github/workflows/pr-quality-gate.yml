@@ -1,0 +1,197 @@
+name: PR Quality Gate
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+
+jobs:
+  validate-commits:
+    name: Validate Conventional Commits
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout PR
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Get commit range
+        id: commit-range
+        run: |
+          # Get the base commit and head commit for the PR
+          BASE_SHA="${{ github.event.pull_request.base.sha }}"
+          HEAD_SHA="${{ github.event.pull_request.head.sha }}"
+          echo "base-sha=$BASE_SHA" >> $GITHUB_OUTPUT
+          echo "head-sha=$HEAD_SHA" >> $GITHUB_OUTPUT
+
+      - name: Validate all commits in PR
+        run: |
+          set -e
+          
+          # Colors for output
+          RED='\033[0;31m'
+          GREEN='\033[0;32m'
+          YELLOW='\033[1;33m'
+          BLUE='\033[0;34m'
+          NC='\033[0m' # No Color
+          
+          # Valid conventional commit types
+          valid_types="feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert"
+          
+          # Conventional commit regex
+          conventional_regex="^($valid_types)(\(.+\))?\!?:\s.{1,}"
+          
+          echo -e "${BLUE}🔍 Validating conventional commits in PR...${NC}"
+          echo ""
+          
+          # Get all commits in this PR (excluding merge commits)
+          commits=$(git rev-list --no-merges ${{ steps.commit-range.outputs.base-sha }}..${{ steps.commit-range.outputs.head-sha }})
+          
+          if [ -z "$commits" ]; then
+            echo -e "${YELLOW}⚠️  No commits found in PR${NC}"
+            exit 0
+          fi
+          
+          invalid_commits=0
+          total_commits=0
+          
+          # Check each commit
+          for commit in $commits; do
+            total_commits=$((total_commits + 1))
+            commit_msg=$(git log --format=%s -n 1 $commit)
+            commit_short=$(git log --format=%h -n 1 $commit)
+            
+            echo -e "${BLUE}Checking commit $commit_short:${NC} $commit_msg"
+            
+            # Skip merge commits and reverts from GitHub
+            if echo "$commit_msg" | grep -q "^Merge " || echo "$commit_msg" | grep -q "^Revert "; then
+              echo -e "${GREEN}  ✓ Skipped (merge/revert commit)${NC}"
+              continue
+            fi
+            
+            # Check if commit follows conventional format
+            if echo "$commit_msg" | grep -qE "$conventional_regex"; then
+              echo -e "${GREEN}  ✓ Valid conventional commit${NC}"
+              
+              # Check for breaking changes
+              if echo "$commit_msg" | grep -q "!:" || git log --format=%B -n 1 $commit | grep -q "BREAKING CHANGE:"; then
+                echo -e "${YELLOW}    ⚠️  Breaking change detected${NC}"
+              fi
+            else
+              echo -e "${RED}  ✗ Invalid conventional commit${NC}"
+              invalid_commits=$((invalid_commits + 1))
+            fi
+            echo ""
+          done
+          
+          # Summary
+          echo -e "${BLUE}📊 Validation Summary:${NC}"
+          echo "  Total commits checked: $total_commits"
+          echo "  Invalid commits: $invalid_commits"
+          echo ""
+          
+          if [ $invalid_commits -gt 0 ]; then
+            echo -e "${RED}❌ PR contains $invalid_commits invalid commit message(s)${NC}"
+            echo ""
+            echo -e "${YELLOW}📝 Conventional Commit Format:${NC}"
+            echo "  <type>[optional scope]: <description>"
+            echo ""
+            echo -e "${YELLOW}📋 Valid Types:${NC}"
+            echo "  feat     - New feature (minor version bump)"
+            echo "  fix      - Bug fix (patch version bump)"
+            echo "  docs     - Documentation changes"
+            echo "  style    - Code style changes (formatting, etc.)"
+            echo "  refactor - Code refactoring"
+            echo "  perf     - Performance improvements (patch version bump)"
+            echo "  test     - Adding or updating tests"
+            echo "  build    - Build system changes"
+            echo "  ci       - CI configuration changes"
+            echo "  chore    - Maintenance tasks"
+            echo "  revert   - Revert previous commit (patch version bump)"
+            echo ""
+            echo -e "${YELLOW}💡 Examples:${NC}"
+            echo "  feat: add user authentication"
+            echo "  fix: resolve database connection timeout"
+            echo "  feat(api): add new endpoint for user profiles"
+            echo "  fix!: change API response format"
+            echo ""
+            echo -e "${YELLOW}💥 Breaking Changes:${NC}"
+            echo "  Add '!' after type: feat!: redesign auth system"
+            echo "  Or include 'BREAKING CHANGE:' in commit body"
+            echo ""
+            echo -e "${RED}Please fix commit messages and force push to update this PR.${NC}"
+            exit 1
+          else
+            echo -e "${GREEN}✅ All commits follow conventional commit format!${NC}"
+            exit 0
+          fi
+
+      - name: Check for release-worthy changes
+        run: |
+          set -e
+          
+          # Colors for output
+          GREEN='\033[0;32m'
+          YELLOW='\033[1;33m'
+          BLUE='\033[0;34m'
+          NC='\033[0m' # No Color
+          
+          echo -e "${BLUE}🔍 Analyzing release impact...${NC}"
+          echo ""
+          
+          # Get all commits in this PR (excluding merge commits)
+          commits=$(git rev-list --no-merges ${{ steps.commit-range.outputs.base-sha }}..${{ steps.commit-range.outputs.head-sha }})
+          
+          feat_count=0
+          fix_count=0
+          breaking_count=0
+          other_count=0
+          
+          # Analyze each commit
+          for commit in $commits; do
+            commit_msg=$(git log --format=%s -n 1 $commit)
+            commit_body=$(git log --format=%B -n 1 $commit)
+            
+            # Skip merge commits and reverts
+            if echo "$commit_msg" | grep -q "^Merge " || echo "$commit_msg" | grep -q "^Revert "; then
+              continue
+            fi
+            
+            # Check for breaking changes
+            if echo "$commit_msg" | grep -q "!:" || echo "$commit_body" | grep -q "BREAKING CHANGE:"; then
+              breaking_count=$((breaking_count + 1))
+            # Check for features
+            elif echo "$commit_msg" | grep -q "^feat"; then
+              feat_count=$((feat_count + 1))
+            # Check for fixes
+            elif echo "$commit_msg" | grep -q "^fix\|^perf\|^revert"; then
+              fix_count=$((fix_count + 1))
+            # Everything else
+            else
+              other_count=$((other_count + 1))
+            fi
+          done
+          
+          # Determine version impact
+          if [ $breaking_count -gt 0 ]; then
+            echo -e "${YELLOW}📈 This PR will trigger a MAJOR version bump${NC}"
+            echo "  Breaking changes: $breaking_count"
+          elif [ $feat_count -gt 0 ]; then
+            echo -e "${GREEN}📈 This PR will trigger a MINOR version bump${NC}"
+            echo "  New features: $feat_count"
+          elif [ $fix_count -gt 0 ]; then
+            echo -e "${GREEN}📈 This PR will trigger a PATCH version bump${NC}"
+            echo "  Bug fixes/improvements: $fix_count"
+          else
+            echo -e "${BLUE}📋 This PR contains only non-versioning changes${NC}"
+            echo "  Documentation/chores: $other_count"
+            echo "  No release will be created"
+          fi
+          
+          echo ""
+          echo -e "${BLUE}📊 Commit breakdown:${NC}"
+          echo "  Breaking changes: $breaking_count"
+          echo "  Features: $feat_count"
+          echo "  Fixes/improvements: $fix_count"  
+          echo "  Other: $other_count"

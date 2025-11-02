@@ -1,4 +1,4 @@
-# GitHub Actions Deployment Setup
+# AWS EC2 GitHub Actions Deployment Setup
 
 This guide walks you through setting up **GitHub Actions** to build, push, and deploy Docker images using **AWS ECR** and **AWS SSM RunCommand** with a single-branch deployment strategy.
 
@@ -19,7 +19,7 @@ Before starting, ensure you have:
 
 - Working AWS CLI with appropriate permissions
 - Backend repository with Docker Compose files
-- EC2 instances already deployed using the [manual deployment guide](aws-ec2-manual-deployment.md)
+- EC2 instances already deployed using the [manual deployment guide](aws_ec2_manual_deploy.md)
 - ECR repositories created during manual deployment
 
 ---
@@ -300,9 +300,17 @@ Your instances must be tagged correctly for SSM targeting:
 Check instance tags:
 
 ```bash
-# List instances by environment
+# List instances by stage environment
 aws ec2 describe-instances \
   --filters "Name=tag:${PROJECT}:environment,Values=stage" \
+  --query "Reservations[].Instances[].{ID:InstanceId,State:State.Name,Tags:Tags}" \
+  --region "$REGION" \
+  --profile "$PROFILE" \
+  --output table
+  
+# List instances by prod environment
+aws ec2 describe-instances \
+  --filters "Name=tag:${PROJECT}:environment,Values=prod" \
   --query "Reservations[].Instances[].{ID:InstanceId,State:State.Name,Tags:Tags}" \
   --region "$REGION" \
   --profile "$PROFILE" \
