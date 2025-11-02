@@ -230,7 +230,7 @@ jobs:
             --no-deps \
             --workdir /app \
             django \
-            ruff format /app --check --config /ruff/pyproject.toml
+            ruff format /app --check --config /ruff/pyproject.toml --no-cache
           
           echo "✅ All Python files are properly formatted!"
 
