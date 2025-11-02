@@ -220,6 +220,20 @@ jobs:
           HEALTH_CHECK_TOKEN=test-token
           EOF
 
+      - name: Check Python code formatting
+        run: |
+          echo "🔍 Checking Python code formatting with Ruff..."
+          
+          # Run ruff format check - this will fail if any files need reformatting
+          docker compose -f docker-compose.base.yml -f docker-compose.dev.yml run \
+            --rm \
+            --no-deps \
+            --workdir /app \
+            django \
+            ruff format /app --check --config /ruff/pyproject.toml
+          
+          echo "✅ All Python files are properly formatted!"
+
       - name: Start dependencies (postgres & redis)
         run: |
           # Start only the dependencies needed for testing
