@@ -6,7 +6,8 @@
 [![Deploy: Stage](https://github.com/thecodejim/mow-backend/actions/workflows/deploy-stage.yml/badge.svg)](https://github.com/thecodejim/mow-backend/actions/workflows/deploy-stage.yml)  
 [![Deploy: Prod](https://github.com/thecodejim/mow-backend/actions/workflows/deploy-prod.yml/badge.svg)](https://github.com/thecodejim/mow-backend/actions/workflows/deploy-prod.yml)  
 
-Backend for Meals-on-Wheels operations: customers, routes, orders, reports, and portals (admin + volunteer). Built with **Python 3.13 / Django 5.2 LTS / DRF**, packaged via **Docker Compose**, and shipped to **AWS** with GitHub Actions.
+Backend for Meals-on-Wheels Charlottesville operations: customers, routes, orders, reports, and portals (admin + volunteer).  
+Built with **Python 3.13 / Django 5.2 LTS / DRF**, packaged via **Docker Compose**, and shipped to **AWS** with GitHub Actions.
 
 Project links:
 > • Main GitHub: [https://github.com/thecodejim](https://github.com/thecodejim)  
@@ -19,7 +20,7 @@ Project links:
 
 ## TL;DR — Get Started (macOS)
 
-> Windows guide is coming soon. For the full macOS guide, see [`docs/macos_dev_setup_guide.md`](./docs/macos_dev_setup_guide.md).
+> Windows guide is coming soon. For the full macOS guide, see [macOS Development Environment Setup](./docs/macos_dev_setup_guide.md).
 
 1. **Install prerequisites**
 
@@ -92,7 +93,7 @@ This codebase replaces an older system that had hard limitations:
 * **CI/CD**: GitHub Actions → multi-arch images → ECR; Release-Please for versioning and changelogs; stage/prod deploy workflows
 * **Project Mgmt**: GitHub Issues + Projects, PR quality gates (lint, tests, commit checks)
 
-For the full stack inventory, see the **Master Technology Inventory** in this README’s companion docs or the table in your internal docs.
+For the full stack inventory, see the [Backend System — Master Technology Inventory](./docs/master_technology_inventory.md) in this README’s companion docs or the table in your internal docs.
 
 ---
 
@@ -160,7 +161,7 @@ Key sections to review for stage/prod:
 * `DOMAIN_NAME`, `ADMIN_DOMAIN`, `PORTAL_DOMAIN`
 * Database credentials, TLS email, docs settings, OpenAPI path/URLs
 
-For the complete guide, see [`docs/env_file_setup.md`](./docs/env_file_setup.md).
+For the complete guide, see [Environment Files for Dev, Stage, and Prod](./docs/env_file_setup.md).
 
 ---
 
@@ -168,7 +169,7 @@ For the complete guide, see [`docs/env_file_setup.md`](./docs/env_file_setup.md)
 
 * **Developer site**: [https://developer.mow.codejim.com](https://developer.mow.codejim.com)
 * **API (Swagger/OpenAPI)**: [https://api.developer.mow.codejim.com](https://api.developer.mow.codejim.com)
-* **Docs in repo**: see [`/docs`](./docs) for:
+* **Docs in repo**: see [/docs](./docs) for:
 
   * macOS setup, GitHub/AWS CLI, env files
   * EC2 deploys (manual + from GitHub Actions)
