@@ -22,7 +22,6 @@
 |                          |                 Cost | 25/mo EC2 + 15/yr domain                                         | AWS Budgets alerts                        |
 |                          |      Staging Domains | admin.stage.mow.codejim.com / portal.admin.stage.mow.codejim.com |                                           |
 |                          |   Production Domains | admin.mow.codejim.com / portal.mow.codejim.com                   |                                           |
-|                          |      Domain Provider | Porkbun                                                          | $15/year                                  |
 | **Compute Runtime**      |     Containerization | Docker + Docker Compose                                          | Base, dev, prod, deploy                   |
 |                          |               Images | Multi-stage                                                      | base, dev, prod                           |
 |                          |         Arch Support | Multi-platform buildx                                            | amd64 + arm64                             |
@@ -30,7 +29,7 @@
 |                          |        Reboot Policy | Systemd + Docker restart                                         |                                           |
 |                          |           Networking | Multi-network compose                                            | frontend/backend/monitoring               |
 |                          |             Security | Non-root containers                                              | appuser, cronuser                         |
-| **Application Stack**    |             Language | Python 3.13                                                      | Slim Bookworm                             |
+| **Django Stack**         |             Language | Python 3.13                                                      | Slim Bookworm                             |
 |                          |              Backend | Django 5.2.6 (LTS)                                               | Core                                      |
 |                          |                 REST | Django REST Framework                                            | Also versioning                           |
 |                          |                 Auth | Session + JWT                                                    | simplejwt                                 |
@@ -58,7 +57,6 @@
 | **Secrets / Config**     |              Secrets | SSM Parameter Store                                              | hierarchical                              |
 |                          |            Local Env | .env + django-environ                                            | Never committed                           |
 |                          |       Config Pattern | docker-compose overlays                                          | base + dev + prod + deploy                |
-|                          |             Makefile | Central task runner                                              |                                           |
 | **Environment Mgmt**     |              Tooling | makefile, .env, django-environ, config.py, overlays              | prod uses SSM                             |
 | **Scheduling & Workers** |       Scheduled Jobs | Supercronic                                                      | container-based                           |
 |                          |      Background Jobs | None                                                             |                                           |
