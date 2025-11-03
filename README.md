@@ -1,10 +1,10 @@
 # mow backend
 
-[![PR Quality Gate](https://github.com/thecodejim/mow-backend/actions/workflows/pr-quality-gate.yml/badge.svg)](https://github.com/thecodejim/mow-backend/actions/workflows/pr-quality-gate.yml)
-[![Build Images](https://github.com/thecodejim/mow-backend/actions/workflows/build-images.yml/badge.svg)](https://github.com/thecodejim/mow-backend/actions/workflows/build-images.yml)
-[![Release Please](https://github.com/thecodejim/mow-backend/actions/workflows/release-please.yml/badge.svg)](https://github.com/thecodejim/mow-backend/releases)
-[![Deploy: Stage](https://github.com/thecodejim/mow-backend/actions/workflows/deploy-stage.yml/badge.svg)](https://github.com/thecodejim/mow-backend/actions/workflows/deploy-stage.yml)
-[![Deploy: Prod](https://github.com/thecodejim/mow-backend/actions/workflows/deploy-prod.yml/badge.svg)](https://github.com/thecodejim/mow-backend/actions/workflows/deploy-prod.yml)
+[![PR Quality Gate](https://github.com/thecodejim/mow-backend/actions/workflows/pr-quality-gate.yml/badge.svg)](https://github.com/thecodejim/mow-backend/actions/workflows/pr-quality-gate.yml)  
+[![Build Images](https://github.com/thecodejim/mow-backend/actions/workflows/build-images.yml/badge.svg)](https://github.com/thecodejim/mow-backend/actions/workflows/build-images.yml)  
+[![Release Please](https://github.com/thecodejim/mow-backend/actions/workflows/release-please.yml/badge.svg)](https://github.com/thecodejim/mow-backend/releases)  
+[![Deploy: Stage](https://github.com/thecodejim/mow-backend/actions/workflows/deploy-stage.yml/badge.svg)](https://github.com/thecodejim/mow-backend/actions/workflows/deploy-stage.yml)  
+[![Deploy: Prod](https://github.com/thecodejim/mow-backend/actions/workflows/deploy-prod.yml/badge.svg)](https://github.com/thecodejim/mow-backend/actions/workflows/deploy-prod.yml)  
 
 Backend for Meals-on-Wheels operations: customers, routes, orders, reports, and portals (admin + volunteer). Built with **Python 3.13 / Django 5.2 LTS / DRF**, packaged via **Docker Compose**, and shipped to **AWS** with GitHub Actions.
 
