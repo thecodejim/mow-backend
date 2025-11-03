@@ -1,281 +1,216 @@
-# MkDocs Builder Service
+# MoW Developer Documentation Builder
 
-This service builds and publishes a **unified developer documentation site** and **OpenAPI documentation** from one or more GitHub repositories.  
-It is designed to work both in **development** and **production** via Docker + Caddy and is triggered automatically when GitHub releases are published.
+This service builds the **Developer Documentation** and **API Reference** sites
+from multiple GitHub repositories. It is designed to run inside a container and
+automatically rebuild when triggered via webhook.
 
----
+The result is two static sites:
 
-## ✅ Overview
-
-The `mkdocs` service:
-
-1. Clones the repositories listed in `GH_REPOS`
-2. Reads each repo's `/docs` directory
-3. Ensures each repo has:
-   - `docs/index.md` (stubbed if missing)
-   - `CHANGELOG.md` in the repo root (stubbed if missing)
-4. Builds a combined MkDocs site:
-   - Each repo becomes its own section
-   - Each repo’s changelog appears under its section
-   - An aggregate landing page links to Docs + Changelog per repo
-5. Generates API documentation (Swagger UI) from:
-   - A provided OpenAPI file, or
-   - A stub if no OpenAPI source is configured
-6. Outputs two static sites:
-   - `developer/` (MkDocs)
-   - `api/` (Swagger UI)
-7. Caddy serves both via:
-```
-
-[https://developer](https://developer).<DOMAIN_NAME>
-[https://api.developer](https://api.developer).<DOMAIN_NAME>
-
-```
+| Site                        | Description                                           |
+|-----------------------------|-------------------------------------------------------|
+| **Developer Documentation** | Bundles docs from multiple repos + README + Changelog |
+| **API Reference**           | Standalone Swagger-UI site for OpenAPI specs          |
 
 ---
 
-## 🧱 Directory Structure (inside container)
+## How it Works
+
+1. The build process clones one or more GitHub repositories listed in `GH_REPOS`.
+2. For each repo, it:
+   - Copies the repo’s `docs/` folder into the generated site
+   - Ensures `docs/index.md` exists (stubs if missing)
+   - Copies the repo root `README.md` → `<repo>/readme.md`
+   - Copies the repo root `CHANGELOG.md` → `<repo>/CHANGELOG.md`
+   - Stubs missing README or CHANGELOG files
+3. A landing page (`index.md`) is generated listing all repos:
+```
+<repo name>
+  Readme
+  Docs
+  Changelog
+```
+4. A section break is inserted, then a final link:
+```
+---
+API Reference
+```
+5. MkDocs builds the Developer docs site
+6. Swagger-UI builds the API docs site
+
+Everything is written to:
 
 ```
-
-/app
-├─ main.py              # FastAPI app (webhook + manual build)
-├─ build_docs.py        # Main builder logic
-├─ mkdocs.yml.j2        # MkDocs config template
-└─ swagger_index.html   # Bare Swagger UI wrapper
-
-/out
-├─ developer/           # built mkdocs site
-└─ api/                 # built swagger site
-
+/out/developer   → mkdocs site
+/out/api         → swagger-ui site
 ```
-
-The `/out/*` paths are persisted via volumes and served by Caddy.
 
 ---
 
-## 🔁 Build Triggers
+## README Ingestion
 
-### GitHub Webhook
-Triggered when a **GitHub Release is published**.
+Each repo’s root `README.md` is automatically copied into its docs section.
 
-- Caddy receives:
-```
+> **Important:**
+> To avoid MkDocs treating `README.md` as an implicit `index.md`, it is **renamed** to
+> `readme.md` inside the generated docs tree.
 
-POST /hooks/github
-
-```
-- Forwarded to:
-```
-
-POST mkdocs:8001/webhook/github
+Example structure inside the doc site:
 
 ```
-
-Requires:
-- `X-Hub-Signature-256` header (HMAC)
-- Secret: `GH_WEBHOOK_SECRET`
-
-If the signature/secret does not match, the payload is ignored.
-
----
-
-### Manual Build
-
-```
-
-POST /build
-Authorization: Bearer <DOCS_BUILD_TOKEN>
-
-````
-
-Example:
-
-```bash
-curl -X POST \
-  -H "Authorization: Bearer $DOCS_BUILD_TOKEN" \
-  http://localhost:8001/build
-````
-
----
-
-## ⚙️ Environment Variables
-
-| Name                 | Required | Description                                |
-| -------------------- | -------- | ------------------------------------------ |
-| `GH_REPOS`           | ✅        | CSV: `org/repo@branch,org/repo2`           |
-| `GH_PAT`             | ✅        | GitHub token for pull/clone                |
-| `GH_WEBHOOK_SECRET`  | ✅        | HMAC for GitHub release events             |
-| `DOCS_BUILD_TOKEN`   | ✅        | Manual build bearer token                  |
-| `OPENAPI_REPO`       | ❌        | Repo holding OpenAPI definition            |
-| `OPENAPI_PATH`       | ❌        | Path to OpenAPI file in repo               |
-| `DOCS_SITE_NAME`     | ❌        | Display title (default: Developer Docs)    |
-| `DOCS_SITE_URL`      | ❌        | Canonical site URL                         |
-| `DOCS_API_URL`       | ❌        | URL to Swagger UI site                     |
-| `DOCS_INITIAL_BUILD` | ❌        | Run initial build on boot (default: false) |
-
----
-
-## 🔍 Repository Discovery
-
-Each repository inside `GH_REPOS` is processed like:
-
-```
-org/repo@branch
-```
-
-* Cloned into a temporary workspace
-* `docs/` is copied to `site_docs/<org-repo>/`
-* If `docs/index.md` doesn’t exist → stub created
-* If `CHANGELOG.md` root doesn’t exist → stub created
-* Changelog gets placed under that repo folder in the built site
-
-Example structure inside final site:
-
-```
-site_docs/
+out/developer/
   org-repo/
-    index.md
-    CHANGELOG.md
-    ...other docs...
+    index.md         ← From docs/
+    readme.md        ← From repo/README.md
+    CHANGELOG.md     ← From repo/CHANGELOG.md
+```
+
+It then appears in the site navigation under each repo:
+
+```
+<repo>
+  Readme
+  Docs
+  Changelog
+```
+
+If `README.md` is not found, a stub is created so navigation always renders.
+
+---
+
+## Changelog Support
+
+Each repo must contain a `CHANGELOG.md`.
+If missing, a stub file is generated so the navigation remains stable.
+
+Displayed under each repo as:
+
+```
+Changelog
 ```
 
 ---
 
-## 📦 Output
+## Navigation Layout
 
-### MkDocs (Developer Docs)
-
-Written to:
+Each repo produces a navigation block in this order:
 
 ```
-/out/developer
+<repo>
+  Readme
+  Docs
+  Changelog
 ```
 
-Served by Caddy at:
+A horizontal rule separates repo sections from API docs:
 
 ```
-https://developer.<DOMAIN_NAME>
-```
-
-### OpenAPI (Swagger UI)
-
-Written to:
-
-```
-/out/api
-```
-
-Served by Caddy at:
-
-```
-https://api.developer.<DOMAIN_NAME>
+---
+API Reference
 ```
 
 ---
 
-## 🔨 Local Development
+## Environment Variables
 
-Build + start the mkdocs container:
+| Env Var        | Required | Description                                 |
+|----------------|----------|---------------------------------------------|
+| `GH_REPOS`     | ✅        | Comma list of org/repo or org/repo@branch   |
+| `GH_PAT`       | ✅        | GitHub Personal Access Token (read-only OK) |
+| `OPENAPI_REPO` | ✅        | Repo containing OpenAPI spec                |
+| `OPENAPI_PATH` | ✅        | Path inside repo to spec (json/yaml)        |
+| `SITE_NAME`    | ✅        | Title used by MkDocs                        |
+| `SITE_URL`     | ✅        | Public site URL                             |
+| `API_URL`      | ✅        | Public API docs URL                         |
+| `OUT_DEV`      | ✅        | Folder for mkdocs output                    |
+| `OUT_API`      | ✅        | Folder for swagger-ui output                |
+
+Example `GH_REPOS`:
+
+```
+GH_REPOS="org/AOS,org/Backend@main,org/Design"
+```
+
+---
+
+## Development
+
+Run in dev mode:
 
 ```bash
 docker compose -f docker-compose.base.yml -f docker-compose.dev.yml up --build mkdocs
 ```
 
-Trigger build manually:
+Then trigger a manual build:
 
 ```bash
-curl -X POST \
-  -H "Authorization: Bearer $DOCS_BUILD_TOKEN" \
-  http://localhost:8001/build
+curl -X POST -H "Authorization: Bearer $DOCS_BUILD_TOKEN" http://localhost:8001/build
 ```
 
-View logs:
+Built files appear under your bind mounts:
 
-```bash
-docker compose logs -f mkdocs
+```
+out/developer/
+out/api/
 ```
 
 ---
 
-## 📁 MkDocs Site Layout
+## Implementation Notes
 
-The root page (`index.md`) is auto-generated and links to:
+### Why rename README.md → readme.md?
 
-* Each repo’s Docs
-* Each repo’s Changelog
-* The API Reference site
+MkDocs treats `README.md` as an alias for `index.md` and will exclude it if
+`index.md` also exists. Since each repo has its own `docs/index.md`, the
+`README.md` from repo root would get ignored.
 
-Example:
+Renaming to `readme.md` guarantees:
+✅ No conflict
+✅ Always included
+✅ Navigation links work
+
+---
+
+## Stub Rules
+
+If any file is missing, a stub is created:
+
+| File          | Stub                              |
+|---------------|-----------------------------------|
+| README.md     | `_No README found in repo root._` |
+| CHANGELOG.md  | `_No entries yet._`               |
+| docs/index.md | Created dynamically               |
+
+---
+
+## Output Layout Example
 
 ```
-- Repo A
-  - Docs
-  - Changelog
-- Repo B
-  - Docs
-  - Changelog
-- API Reference
+/out
+  /developer
+    index.html
+    org-Design/
+      index.html
+      readme.html
+      CHANGELOG.html
+    org-Backend/
+      ...
+  /api
+    index.html
+    openapi.json
 ```
 
-MkDocs auto-nav will also place these in the sidebar.
-
 ---
 
-## 🔐 Security + Notes
+## Triggering via Webhook
 
-* GitHub webhook signatures validated with HMAC SHA-256
-* Manual `/build` requires Bearer token
-* Only release-published events trigger builds
-* Repos are fetched shallowly (`--depth=1`)
-* PAT embedded only in clone URL; temp workspace is deleted after build
-* Output is copied into read-only volumes served by Caddy
+This service is intended to be fed from GitHub push events.
+You can also trigger manually via:
 
----
+```
+POST /build
+Authorization: Bearer $DOCS_BUILD_TOKEN
+```
 
-## 🧱 Tech Stack
-
-| Component       | Purpose                      |
-| --------------- | ---------------------------- |
-| FastAPI         | API surface + webhook        |
-| MkDocs          | Static documentation builder |
-| mkdocs-material | Theme                        |
-| Swagger UI      | API reference viewer         |
-| Git + GH_PAT    | Repo retrieval               |
-| Docker          | Runtime                      |
-| Caddy           | Public serving / HTTPS       |
-| Jinja2          | mkdocs.yml templating        |
-
----
-
-## 📦 Dependencies
-
-* MkDocs
-* mkdocs-material
-* mkdocs-swagger-ui-tag
-* Git
-* Python 3.13
-* Uvicorn
-
-(Installed via Dockerfile.)
-
----
-
-## ✅ Troubleshooting
-
-### Docs site not updating
-
-* Ensure `GH_REPOS` includes the correct repo/branch
-* Trigger manual build; check logs
-
-### Webhook rejected
-
-* Verify `GH_WEBHOOK_SECRET` matches GitHub webhook config
-* Confirm `X-Hub-Signature-256` present
-
-### OpenAPI missing
-
-* Check that `OPENAPI_REPO` and `OPENAPI_PATH` point to a valid file
-* If missing, a stub is generated
+Payload is optional.
 
 ---

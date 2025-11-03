@@ -31,7 +31,7 @@ def cfg_from_env() -> BuildConfig:
 def health():
     return "ok"
 
-@app.post("/webhook/github", response_class=PlainTextResponse)
+@app.post("/hooks/github", response_class=PlainTextResponse)
 async def github_webhook(
     request: Request,
     x_hub_signature_256: str | None = Header(default=None),

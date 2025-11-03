@@ -48,47 +48,12 @@ def git_clone_or_pull(repo_url: str, dest: Path, branch: str|None, pat: str):
     else:
         url = repo_url
     if (dest / ".git").exists():
-        # fetch
         subprocess.run(["git","-C",str(dest),"fetch","--all","--prune","--quiet"], check=True)
     else:
         subprocess.run(["git","clone","--depth","1",url,str(dest)], check=True)
     if branch:
         subprocess.run(["git","-C",str(dest),"checkout","-q",branch], check=True)
         subprocess.run(["git","-C",str(dest),"pull","--ff-only","--quiet"], check=True)
-
-def copy_docs_sources(repos, workspace: Path, cfg: BuildConfig):
-    site_docs = workspace / "site_docs"
-    site_docs.mkdir(parents=True, exist_ok=True)
-
-    sections = []
-    for r in repos:
-        slug = f"{r['org']}-{r['name']}"
-        dest = workspace / "repos" / slug
-        dest.mkdir(parents=True, exist_ok=True)
-        git_clone_or_pull(r["url"], dest, r["branch"], os.getenv("GH_PAT",""))
-
-        docs_dir = dest / "docs"
-        if not docs_dir.exists():
-            # stub so repo still shows up
-            (docs_dir).mkdir(parents=True, exist_ok=True)
-            (docs_dir / "index.md").write_text(f"# {r['name']}\n\nDocs not found in this repo yet.\n")
-
-        # copy to a namespaced folder under site_docs
-        target = site_docs / slug
-        if target.exists():
-            shutil.rmtree(target)
-        shutil.copytree(docs_dir, target)
-
-        sections.append({"title": r["name"], "folder": slug})
-
-    # Create a friendly landing page
-    (site_docs / "index.md").write_text(
-        "# Developer Documentation\n\n"
-        "Welcome! Choose a section below:\n\n" +
-        "\n".join([f"- [{s['title']}]({s['folder']}/index.md)" for s in sections]) +
-        f"\n\n- [API Reference]({cfg.api_url})\n"
-    )
-    return site_docs
 
 def _safe_clean_dir(dir_path: Path):
     """
@@ -117,6 +82,84 @@ def _sync_tree(src: Path, dst: Path):
         else:
             shutil.copy2(item, target)
 
+def _copy_file(src: Path, dst: Path):
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(src, dst)
+
+def copy_docs_sources(repos, workspace: Path, cfg: BuildConfig):
+    """
+    For each repo:
+      - Clone/fetch
+      - Ensure a docs/ exists (stub index.md if needed)
+      - Copy docs/ into site_docs/<org-repo>/
+      - Copy README.md (root) -> site_docs/<org-repo>/readme.md  (lowercase to avoid MkDocs alias conflict)
+      - Copy CHANGELOG.md (root) -> site_docs/<org-repo>/CHANGELOG.md (stub if missing)
+    """
+    site_docs = workspace / "site_docs"
+    site_docs.mkdir(parents=True, exist_ok=True)
+
+    sections = []
+
+    for r in repos:
+        slug = f"{r['org']}-{r['name']}"
+        dest = workspace / "repos" / slug
+        dest.mkdir(parents=True, exist_ok=True)
+        git_clone_or_pull(r["url"], dest, r["branch"], os.getenv("GH_PAT",""))
+
+        # 1) Docs section
+        docs_dir = dest / "docs"
+        if not docs_dir.exists():
+            docs_dir.mkdir(parents=True, exist_ok=True)
+            (docs_dir / "index.md").write_text(
+                f"# {r['name']}\n\nDocs not found in this repo yet.\n"
+            )
+
+        # Copy docs/ to namespaced folder under site_docs
+        target = site_docs / slug
+        if target.exists():
+            shutil.rmtree(target)
+        shutil.copytree(docs_dir, target)
+
+        # 2) README from repo root -> section (rename to avoid conflict with index.md)
+        readme_src = dest / "README.md"
+        readme_dst = target / "readme.md"  # <<< important: lowercase filename
+        if readme_src.exists() and readme_src.is_file():
+            _copy_file(readme_src, readme_dst)
+        else:
+            if not readme_dst.exists():
+                readme_dst.write_text(f"# {r['name']} – Readme\n\n_No README found in repo root._\n")
+
+        # 3) CHANGELOG from repo root -> section
+        changelog_src = dest / "CHANGELOG.md"
+        changelog_dst = target / "CHANGELOG.md"
+        if changelog_src.exists() and changelog_src.is_file():
+            _copy_file(changelog_src, changelog_dst)
+        else:
+            if not changelog_dst.exists():
+                changelog_dst.write_text("# Changelog\n\n_No entries yet._\n")
+
+        sections.append({"title": r["name"], "folder": slug})
+
+    # 4) Landing page with per-repo Docs + Readme + Changelog links, plus API reference
+    lines = [
+        "# Developer Documentation",
+        "",
+        "Welcome! Choose a section below:",
+        "",
+    ]
+    for s in sections:
+        lines.append(f"- **{s['title']}**")
+        lines.append(f"  - [Readme]({s['folder']}/readme.md)")
+        lines.append(f"  - [Docs]({s['folder']}/index.md)")
+        lines.append(f"  - [Changelog]({s['folder']}/CHANGELOG.md)")
+    lines.append("")
+    lines.append("---")
+    lines.append("")
+    lines.append(f"- [API Reference]({cfg.api_url})")
+    (site_docs / "index.md").write_text("\n".join(lines) + "\n")
+
+    return site_docs
+
 def render_mkdocs_yaml(workspace: Path, cfg: BuildConfig):
     tpl = (HERE / "mkdocs.yml.j2").read_text()
     yaml = Template(tpl).render(
@@ -139,7 +182,6 @@ def build_mkdocs(mkdocs_yaml: Path, output_dir: Path):
 def build_swagger_ui(workspace: Path, cfg: BuildConfig):
     out_api = Path(cfg.out_api)
     out_api.mkdir(parents=True, exist_ok=True)
-    # only clear contents we manage; keep the mount point
     _safe_clean_dir(out_api)
 
     # Copy or convert the OpenAPI file
@@ -151,11 +193,9 @@ def build_swagger_ui(workspace: Path, cfg: BuildConfig):
         src_root = workspace / "repos" / slug
         src = src_root / cfg.openapi_path
         if not src.exists():
-            # fallback message
             openapi_json.write_text('{"openapi":"3.0.0","info":{"title":"API","version":"0.0.0"},"paths":{}}')
         else:
             if src.suffix.lower() in (".yaml",".yml"):
-                # quick yaml -> json
                 import yaml, json as _json
                 with open(src, "r") as f:
                     data = yaml.safe_load(f)
@@ -178,7 +218,7 @@ def run_build(cfg: BuildConfig, trigger: str, payload):
         if not repos:
             raise RuntimeError("GH_REPOS is empty or invalid")
 
-        # 1) gather docs
+        # 1) gather docs (+ per-repo README + CHANGELOG)
         copy_docs_sources(repos, workspace, cfg)
 
         # 2) mkdocs.yml
