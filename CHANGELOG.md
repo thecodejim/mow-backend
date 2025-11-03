@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.1](https://github.com/thecodejim/mow-backend/compare/v0.7.0...v0.7.1) (2025-11-03)
+
+
+### Bug Fixes
+
+* **web:** fix links in new mow landing page ([5cd6130](https://github.com/thecodejim/mow-backend/commit/5cd61306800b3f0eeee67e7a31efef1f38dc8045))
+
 ## [0.7.0](https://github.com/thecodejim/mow-backend/compare/v0.6.0...v0.7.0) (2025-11-03)
 
 
