@@ -554,7 +554,7 @@ Once DNS propagates, the instance will be able to serve HTTPS via Caddy + LE.
 
 # 8. Create/Update Google Maps API Website Restrictions
 
-See: [Google Maps API Keys — Setup, Security & Environment Guide](./google_maps_api_key_guide.md)
+See: [Google Maps API Keys — Setup, Security & Environment Guide](../development/google_maps_api_key_guide.md)
 
 Update allowed IPs with the new Elastic IP.
 
@@ -562,7 +562,7 @@ Update allowed IPs with the new Elastic IP.
 
 # 9. Create env file for <ENV>
 
-See: [Environment Files for Dev, Stage, and Prod](./env_file_setup.md)
+See: [Environment Files for Dev, Stage, and Prod](../development/env_file_setup.md)
 
 Example:
 

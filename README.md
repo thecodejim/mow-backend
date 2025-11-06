@@ -88,7 +88,7 @@ This codebase replaces an older system that had hard limitations:
 * **Data**: PostgreSQL 17, Redis 8
 * **Web/TLS**: Caddy (static, TLS, CSP/HSTS)
 * **Packaging**: Docker + Compose (base/dev/prod overlays)
-* **Docs**: OpenAPI JSON in [`/api`](../api/), MkDocs service for developer site
+* **Docs**: OpenAPI JSON in [`/api`](../../api/index.md), MkDocs service for developer site
 * **Observability**: OpenTelemetry Collector → Prometheus, Loki, Tempo, Grafana
 * **CI/CD**: GitHub Actions → multi-arch images → ECR; Release-Please for versioning and changelogs; stage/prod deploy workflows
 * **Project Mgmt**: GitHub Issues + Projects, PR quality gates (lint, tests, commit checks)
@@ -169,7 +169,7 @@ For the complete guide, see [Environment Files for Dev, Stage, and Prod](./devel
 
 * **Developer site**: [https://developer.mow.codejim.com](https://developer.mow.codejim.com)
 * **API (Swagger/OpenAPI)**: [https://api.developer.mow.codejim.com](https://api.developer.mow.codejim.com)
-* **Docs in repo**: see [/docs](./docs) for:
+* **Docs in repo**: see `/docs` for:
 
   * macOS setup, GitHub/AWS CLI, env files
   * EC2 deploys (manual + from GitHub Actions)
