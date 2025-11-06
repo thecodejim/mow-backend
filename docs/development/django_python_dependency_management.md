@@ -315,3 +315,7 @@ This stage uses the same pinned mechanism to guarantee deterministic deployments
 * `pip-sync` is for local or CI verification, not a regular step after every build.
 
 ---
+
+> [< **Backend Development - Environment File Setup**](./env_file_setup.md)
+
+> **Next:** [**Backend Development - GitHub CLI Install Setup** >](./github_cli_install_setup.md)

@@ -1,4 +1,4 @@
-# AWS Inventory and Cleanup Toolkit
+# Backend Operations - AWS Inventory and Cleanup Toolkit
 
 This guide walks through using a set of Bash scripts to **inventory**, **analyze**, and **safely clean up** AWS resources across all regions.
 These scripts help you identify legacy resources, reduce costs, and prepare for future infrastructure automation.
@@ -701,3 +701,7 @@ DRY_RUN=0 ./vpc-teardown.sh --profile admin-cli-sso --region us-east-1 --vpc-id 
 * Keep your cleanup scripts under version control for reproducibility.
 
 ---
+
+> [< **Backend Operations - Overview**](./index.md)
+
+> **Next:** [**Backend Observability** >](../observability/index.md)

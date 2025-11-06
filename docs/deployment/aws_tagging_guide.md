@@ -1,4 +1,4 @@
-# AWS Tagging Guide
+# Backend Deployment - AWS Tagging Guide
 
 ## What Tagging Is (and Why It Matters)
 
@@ -605,3 +605,9 @@ DRY_RUN=0 ./aws/scripts/tag-resources-by-arn.sh \
 * Over time, you can add enforcement (SCP/IAM/Config) as needed.
 
 ---
+
+---
+
+> [< **Backend Deployment - AWS CLI Install Setup macOS**](./aws_cli_install_setup_macos.md)
+
+> **Next:** [**Backend Deployment - AWS SSM Parameter Store** >](./aws_ssm_parameter_store.md)

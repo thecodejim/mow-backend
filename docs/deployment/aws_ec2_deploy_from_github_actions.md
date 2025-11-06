@@ -1,4 +1,4 @@
-# AWS EC2 GitHub Actions Deployment Setup
+# Backend Deployment - AWS EC2 GitHub Actions Deployment Setup
 
 This guide walks you through setting up **GitHub Actions** to build, push, and deploy Docker images using **AWS ECR** and **AWS SSM RunCommand** with a single-branch deployment strategy.
 
@@ -532,3 +532,9 @@ This GitHub Actions setup provides:
 - **Infrastructure as Code** approach to CI/CD
 
 The deployment process scales well and provides clear traceability from git commits to deployed applications.
+
+---
+
+> [< **Backend Deployment - AWS EC2 Manual Deploy**](./aws_ec2_manual_deploy.md)
+
+> **Next:** [**Backend Deployment - Verify Dev Deployment** >](./verify_dev_deployment.md)

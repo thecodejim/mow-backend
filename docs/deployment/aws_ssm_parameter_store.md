@@ -1,4 +1,4 @@
-# AWS Systems Manager Parameter Store
+# Backend Deployment - AWS Systems Manager Parameter Store
 
 ## Overview
 
@@ -562,3 +562,9 @@ Parameter Store is now your **central source of configuration truth**:
 * Secrets are encrypted by KMS.
 * Tags tie parameters to owners, projects, and billing.
 * Scripts handle creation, tagging, seeding, and export with consistent DRY_RUN safety.
+
+---
+
+> [< **Backend Deployment - AWS Tagging Guide**](./aws_tagging_guide.md)
+
+> **Next:** [**Backend Deployment - AWS EC2 Manual Deploy** >](./aws_ec2_manual_deploy.md)

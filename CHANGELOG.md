@@ -49,3 +49,10 @@
 * **poc:** hello mow poc 2 ([#16](https://github.com/thecodejim/mow-backend/issues/16)) ([f81f822](https://github.com/thecodejim/mow-backend/commit/f81f822716e70b916d45bd54b237ad352134545e))
 * **poc:** hello mow poc 2 ([#18](https://github.com/thecodejim/mow-backend/issues/18)) ([bad67c3](https://github.com/thecodejim/mow-backend/commit/bad67c38f049623e25787be700389bd084fb57fb))
 * **poc:** hello mow poc 3 ([#19](https://github.com/thecodejim/mow-backend/issues/19)) ([ddcffeb](https://github.com/thecodejim/mow-backend/commit/ddcffebac32e8a55a2acc1e25571e0f5458b27d9))
+
+---
+> **Note:** This file is the root `CHANGELOG.md` for the `mow-backend` GitHub repository. The links below are for navigating the `mkdocs` developer site.
+
+> [< **Backend — Readme**](./readme.md)
+
+> **Next:** [**Backend - Platform** >](./platform/index.md)

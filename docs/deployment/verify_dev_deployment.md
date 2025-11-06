@@ -1,4 +1,4 @@
-# Verify Dev Deployment
+# Backend Deployment - Verify Dev Deployment
 
 > This page walks you through **manual verification** of the Django + Docker dev stack.
 > Works on macOS/Linux with Docker Desktop (or Docker Engine).
@@ -361,3 +361,7 @@ make dj-coverage-html
 * **No traces/logs**: generate traffic (open admin/portal), then re-check Explore in Grafana.
 
 ---
+
+> [< **Backend Deployment - AWS EC2 Deploy from GitHub Actions**](./aws_ec2_deploy_from_github_actions.md)
+
+> **Next:** [**Backend Deployment - Release Please Setup** >](./release_please_setup.md)

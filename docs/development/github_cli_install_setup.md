@@ -188,3 +188,7 @@ gh help
 * Source Repo: [https://github.com/cli/cli](https://github.com/cli/cli)
 
 ---
+
+> [< **Backend Development - Django Python Dependency Management**](./django_python_dependency_management.md)
+
+> **Next:** [**iOS — Overview** >](../../ios/index.md)

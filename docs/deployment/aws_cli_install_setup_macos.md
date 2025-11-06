@@ -1,4 +1,4 @@
-# AWS CLI v2 + IAM Identity Center (SSO) macOS Setup Guide
+# Backend Deployment - AWS CLI v2 + IAM Identity Center (SSO) macOS Setup Guide
 
 This guide assumes:
 
@@ -261,3 +261,9 @@ aws sts get-caller-identity --profile <your-cli-profile-name>
 # (Optional) Default the profile for this shell
 export AWS_PROFILE=<your-cli-profile-name>
 ```
+
+---
+
+> [< **Backend Deployment - AWS Account Setup**](./aws_account_setup.md)
+
+> **Next:** [**Backend Deployment - AWS Tagging Guide** >](./aws_tagging_guide.md)

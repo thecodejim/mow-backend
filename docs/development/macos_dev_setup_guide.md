@@ -1,4 +1,4 @@
-# macOS Development Environment Setup
+# Backend Development - macOS Development Environment Setup
 
 This guide prepares a **macOS 15+** machine to develop this project. It covers required tools and cloning the repo, and stops **before** `make build`. You can finish by running `make help` to see available commands.
 
@@ -110,3 +110,9 @@ This prints all supported commands (build, up, logs, Django helpers, linting, do
 ## (Optional) Install a code editor
 
 Pick your editor of choice (VS Code, PyCharm, etc.). This project includes `docker-compose.pycharm.yml` if you prefer PyCharm’s Docker interpreter. An editor is optional for the setup above.
+
+---
+
+> [< **Backend Development - Dev Setup**](./dev-setup.md)
+
+> **Next:** [**Backend Development - Windows Dev Setup Guide** >](./windows_dev_setup_guide.md)

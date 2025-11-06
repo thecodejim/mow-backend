@@ -1,4 +1,4 @@
-# AWS EC2 Manual Deployment
+# Backend Deployment - AWS EC2 Manual Deployment
 
 > This guide covers a **manual EC2 deployment of the backend** using Docker Compose + config in SSM Parameter Store, supporting both **stage** and **prod**.
 
@@ -1304,3 +1304,6 @@ The `--force` flag deletes all remaining objects before bucket removal.
 
 ---
 
+> [< **Backend Deployment - AWS SSM Parameter Store**](./aws_ssm_parameter_store.md)
+
+> **Next:** [**Backend Deployment - AWS EC2 Deploy from GitHub Actions** >](./aws_ec2_deploy_from_github_actions.md)

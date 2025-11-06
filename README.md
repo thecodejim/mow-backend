@@ -88,12 +88,12 @@ This codebase replaces an older system that had hard limitations:
 * **Data**: PostgreSQL 17, Redis 8
 * **Web/TLS**: Caddy (static, TLS, CSP/HSTS)
 * **Packaging**: Docker + Compose (base/dev/prod overlays)
-* **Docs**: OpenAPI JSON in [`/api`](./api/), MkDocs service for developer site
+* **Docs**: OpenAPI JSON in [`/api`](../api/), MkDocs service for developer site
 * **Observability**: OpenTelemetry Collector → Prometheus, Loki, Tempo, Grafana
 * **CI/CD**: GitHub Actions → multi-arch images → ECR; Release-Please for versioning and changelogs; stage/prod deploy workflows
 * **Project Mgmt**: GitHub Issues + Projects, PR quality gates (lint, tests, commit checks)
 
-For the full stack inventory, see the [Backend System — Master Technology Inventory](./project/master_technology_inventory.md) in this README’s companion docs or the table in your internal docs.
+For the full stack inventory, see the [Master Technology Inventory](../project/master_technology_inventory.md) in the project repo.
 
 ---
 
@@ -268,3 +268,10 @@ This project is a modern rewrite addressing long-standing data model, reporting,
 ---
 
 *Happy hacking!* If anything in this README seems off, please open an issue or PR.
+
+---
+> **Note:** This file is the root `README.md` for the `mow-backend` GitHub repository. The links below are for navigating the `mkdocs` developer site.
+
+> [< **Backend — Overview**](./index.md)
+
+> **Next:** [**Backend — Changelog** >](./CHANGELOG.md)

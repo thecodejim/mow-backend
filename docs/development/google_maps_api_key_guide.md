@@ -363,3 +363,9 @@ GOOGLE_MAPS_SERVER_API_KEY=...
 2. Google Cloud Console → APIs & Services → Dashboard (errors)
 3. Browser console for Maps JS errors
 4. This guide’s [Troubleshooting](#troubleshooting) section
+
+---
+
+> [< **Backend Development - Windows Dev Setup Guide**](./windows_dev_setup_guide.md)
+
+> **Next:** [**Backend Development - Environment File Setup** >](./env_file_setup.md)
