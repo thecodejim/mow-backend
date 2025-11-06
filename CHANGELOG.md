@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/thecodejim/mow-backend/compare/v0.7.1...v0.8.0) (2025-11-06)
+
+
+### Features
+
+* **docs:** updated docs site ([9460426](https://github.com/thecodejim/mow-backend/commit/9460426cec6408948ee51c7f9676e640564bcb7d))
+
 ## [0.7.1](https://github.com/thecodejim/mow-backend/compare/v0.7.0...v0.7.1) (2025-11-03)
 
 
