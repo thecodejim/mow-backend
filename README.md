@@ -20,7 +20,7 @@ Project links:
 
 ## TL;DR — Get Started (macOS)
 
-> Windows guide is coming soon. For the full macOS guide, see [macOS Development Environment Setup](./docs/macos_dev_setup_guide.md).
+> Windows guide is coming soon. For the full macOS guide, see [macOS Development Environment Setup](./development/macos_dev_setup_guide.md).
 
 1. **Install prerequisites**
 
@@ -93,7 +93,7 @@ This codebase replaces an older system that had hard limitations:
 * **CI/CD**: GitHub Actions → multi-arch images → ECR; Release-Please for versioning and changelogs; stage/prod deploy workflows
 * **Project Mgmt**: GitHub Issues + Projects, PR quality gates (lint, tests, commit checks)
 
-For the full stack inventory, see the [Backend System — Master Technology Inventory](./docs/master_technology_inventory.md) in this README’s companion docs or the table in your internal docs.
+For the full stack inventory, see the [Backend System — Master Technology Inventory](./project/master_technology_inventory.md) in this README’s companion docs or the table in your internal docs.
 
 ---
 
@@ -161,7 +161,7 @@ Key sections to review for stage/prod:
 * `DOMAIN_NAME`, `ADMIN_DOMAIN`, `PORTAL_DOMAIN`
 * Database credentials, TLS email, docs settings, OpenAPI path/URLs
 
-For the complete guide, see [Environment Files for Dev, Stage, and Prod](./docs/env_file_setup.md).
+For the complete guide, see [Environment Files for Dev, Stage, and Prod](./development/env_file_setup.md).
 
 ---
 
