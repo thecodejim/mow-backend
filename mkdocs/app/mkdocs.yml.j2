@@ -18,5 +18,109 @@ markdown_extensions:
 # We use a combined docs_dir generated at build time
 docs_dir: "{{ docs_dir }}"
 
-# Auto-nav (no explicit nav block). MkDocs will use folder/file order.
-# You can later switch to a custom nav if you want strict ordering.
+# Explicit navigation structure
+nav:
+  - Home: index.md
+  - Project:
+    - Overview: project/index.md
+    - Readme: project/readme.md
+    - Changelog: project/CHANGELOG.md
+    - Partnership: project/partnership.md
+    - Master Technology Inventory: project/master_technology_inventory.md
+    - Architecture: project/architecture.md
+    - Roadmap: project/roadmap.md
+    - Development:
+      - Overview: project/development/index.md
+      - Prerequisites: project/development/prerequisites.md
+      - Quick Start: project/development/quick-start.md
+      - Dev Setup: project/development/dev-setup.md
+  - Design:
+    - Overview: design/index.md
+    - Readme: design/readme.md
+    - Changelog: design/CHANGELOG.md
+    - Development:
+      - Overview: design/development/index.md
+      - Prerequisites: design/development/prerequisites.md
+      - Quick Start: design/development/quick-start.md
+      - Dev Setup: design/development/dev-setup.md
+  - Backend:
+    - Overview: backend/index.md
+    - Readme: backend/readme.md
+    - Changelog: backend/CHANGELOG.md
+    - Platform:
+        - Overview: backend/platform/index.md
+    - Services:
+      - Overview: backend/services/index.md
+      - Postgres: backend/services/postgres_readme.md
+      - Redis: backend/services/redis_readme.md
+      - Caddy: backend/services/caddy_readme.md
+      - Django: backend/services/django_readme.md
+      - Supercronic: backend/services/supercronic_readme.md
+      - OpenTelemetry Collector: backend/services/otelcol_readme.md
+      - Prometheus: backend/services/prometheus_readme.md
+      - Loki: backend/services/loki_readme.md
+      - Tempo: backend/services/tempo_readme.md
+      - Grafana: backend/services/grafana_readme.md
+      - Postgres Exporter: backend/services/postgres-exporter_readme.md
+      - Redis Exporter: backend/services/redis-exporter_readme.md
+      - MkDocs: backend/services/mkdocs_readme.md
+    - Deployment:
+      - Overview: backend/deployment/index.md
+      - AWS Account Setup: backend/deployment/aws_account_setup.md
+      - AWS CLI Install Setup macOS: backend/deployment/aws_cli_install_setup_macos.md
+      - AWS Tagging Guide: backend/deployment/aws_tagging_guide.md
+      - AWS SSM Parameter Store: backend/deployment/aws_ssm_parameter_store.md
+      - AWS EC2 Manual Deploy: backend/deployment/aws_ec2_manual_deploy.md
+      - AWS EC2 Deploy from GitHub Actions: backend/deployment/aws_ec2_deploy_from_github_actions.md
+      - Verify Dev Deployment: backend/deployment/verify_dev_deployment.md
+      - Release Please Setup: backend/deployment/release_please_setup.md
+    - Operations:
+      - Overview: backend/operations/index.md
+      - AWS Inventory and Cleanup: backend/operations/aws_inventory_and_cleanup.md
+    - Observability:
+      - Overview: backend/observability/index.md
+    - Security:
+        - Overview: backend/security/index.md
+    - Reference:
+        - Overview: backend/reference/index.md
+    - Development:
+        - Overview: backend/development/index.md
+        - Prerequisites: backend/development/prerequisites.md
+        - Quick Start: backend/development/quick-start.md
+        - Dev Setup: backend/development/dev-setup.md
+        - macOS Dev Setup Guide: backend/development/macos_dev_setup_guide.md
+        - Windows Dev Setup Guide: backend/development/windows_dev_setup_guide.md
+        - Google Maps API Key Guide: backend/development/google_maps_api_key_guide.md
+        - Environment File Setup: backend/development/env_file_setup.md
+        - Django Python Dependency Management: backend/development/django_python_dependency_management.md
+        - GitHub CLI Install Setup: backend/development/github_cli_install_setup.md
+  - iOS:
+    - Overview: ios/index.md
+    - Readme: ios/readme.md
+    - Changelog: ios/CHANGELOG.md
+    - Development:
+      - Overview: ios/development/index.md
+      - Prerequisites: ios/development/prerequisites.md
+      - Quick Start: ios/development/quick-start.md
+      - Dev Setup: ios/development/dev-setup.md
+  - Android:
+    - Overview: android/index.md
+    - Readme: android/readme.md
+    - Changelog: android/CHANGELOG.md
+    - Development:
+      - Overview: android/development/index.md
+      - Prerequisites: android/development/prerequisites.md
+      - Quick Start: android/development/quick-start.md
+      - Dev Setup: android/development/dev-setup.md
+  - API:
+    - Overview: api/index.md
+    - Readme: api/readme.md
+    - Changelog: api/CHANGELOG.md
+    - Admin API: api/admin-api.md
+    - Volunteer API: api/volunteer-api.md
+    - Interactive API Docs: "{{ api_url }}"
+    - Development:
+        - Overview: api/development/index.md
+        - Prerequisites: api/development/prerequisites.md
+        - Quick Start: api/development/quick-start.md
+        - Dev Setup: api/development/dev-setup.md

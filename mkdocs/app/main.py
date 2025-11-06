@@ -1,7 +1,7 @@
 import hmac, hashlib, os, json, base64
 from fastapi import FastAPI, Header, Request, HTTPException
 from fastapi.responses import PlainTextResponse
-from build_docs import run_build, BuildConfig
+from build_docs import run_build, cfg_from_env
 
 app = FastAPI(title="Docs Builder")
 
@@ -13,19 +13,6 @@ def verify_signature(secret: str, raw_body: bytes, signature_header: str | None)
     ).hexdigest()
     # constant-time comparison
     return hmac.compare_digest(expected, signature_header)
-
-def cfg_from_env() -> BuildConfig:
-    return BuildConfig(
-        gh_repos=os.getenv("GH_REPOS",""),
-        gh_pat=os.getenv("GH_PAT",""),
-        openapi_repo=os.getenv("OPENAPI_REPO",""),
-        openapi_path=os.getenv("OPENAPI_PATH",""),
-        site_name=os.getenv("DOCS_SITE_NAME","Developer Docs"),
-        site_url=os.getenv("DOCS_SITE_URL",""),
-        api_url=os.getenv("DOCS_API_URL","/api/"),
-        out_dev="/out/developer",
-        out_api="/out/api",
-    )
 
 @app.get("/health", response_class=PlainTextResponse)
 def health():
